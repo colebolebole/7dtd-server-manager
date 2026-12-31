@@ -138,7 +138,7 @@ namespace SevenDaysManager
     {
         public string Path;
         public bool Ready, CleanExit, EpicFailure;
-        public string UserDataDir, Version, LastError, Fps, Heap;
+        public string UserDataDir, Version, LastError, Fps, Heap, World;
     }
 
     public static class Logs
@@ -179,6 +179,8 @@ namespace SevenDaysManager
                 if (m.Success) info.UserDataDir = m.Groups[1].Value.Trim();
                 m = Regex.Match(l, "INF Version: (.+?) Compatibility");
                 if (m.Success) info.Version = m.Groups[1].Value;
+                m = Regex.Match(l, "INF createWorld: ([^,]+),");
+                if (m.Success) info.World = m.Groups[1].Value.Trim();
                 m = Regex.Match(l, "INF Time: .*?FPS: ([\\d.,]+).*?Heap: ([\\d.,]+ ?MB)");
                 if (m.Success) { info.Fps = m.Groups[1].Value; info.Heap = m.Groups[2].Value; }
                 m = Regex.Match(l, "^\\S+ \\S+ (?:ERR|EXC) (.+)$");
@@ -191,7 +193,7 @@ namespace SevenDaysManager
         public static bool IsNoise(string l)
         {
             return l.Trim().Length == 0 || l.Contains(": Shader ") || l.StartsWith("Fallback handler could not load")
-                || Regex.IsMatch(l, "Executing command 'lp' (by|from) Telnet")
+                || Regex.IsMatch(l, "Executing command '(lp|le|gettime)' (by|from) Telnet")
                 || Regex.IsMatch(l, "INF Telnet (connection|thread)");
         }
     }
@@ -332,6 +334,8 @@ namespace SevenDaysManager
         public string Deaths { get; set; }
         public string Zombies { get; set; }
         public string PlatformId { get; set; }
+        public double X, Z;
+        public bool HasPosition;
 
         public static readonly Regex ListEnd = new Regex("^Total of \\d+ in the game");
         static string Field(string l, string key)
@@ -347,8 +351,13 @@ namespace SevenDaysManager
                 // Names can contain commas, so take everything up to ", pos=(".
                 Match m = Regex.Match(l, "^\\s*\\d+\\. id=(\\d+), (.*), pos=\\(");
                 if (!m.Success) continue;
+                Match at = Regex.Match(l, ".*, pos=\\(([-\\d.]+), [-\\d.]+, ([-\\d.]+)\\)");
+                double x = 0, z = 0;
+                bool has = at.Success && double.TryParse(at.Groups[1].Value, NumberStyles.Float, CultureInfo.InvariantCulture, out x)
+                    && double.TryParse(at.Groups[2].Value, NumberStyles.Float, CultureInfo.InvariantCulture, out z);
                 r.Add(new Player
                 {
+                    X = x, Z = z, HasPosition = has,
                     EntityId = m.Groups[1].Value, Name = m.Groups[2].Value, Level = Field(l, "level"), Ping = Field(l, "ping"),
                     Deaths = Field(l, "deaths"), Zombies = Field(l, "zombies"), PlatformId = Field(l, "pltfmid")
                 });

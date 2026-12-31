@@ -174,6 +174,69 @@
         </Grid>
       </TabItem>
 
+      <TabItem Header="Map">
+        <DockPanel>
+          <DockPanel DockPanel.Dock="Top" Margin="0,0,0,10">
+            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+              <Button x:Name="MapOut" Content="Zoom out"/><Button x:Name="MapIn" Content="Zoom in"/><Button x:Name="MapFit" Content="Whole map" Margin="0"/>
+            </StackPanel>
+            <TextBlock Text="Map" Style="{StaticResource H1}" Margin="0,0,20,0" VerticalAlignment="Center"/>
+            <ComboBox x:Name="MapWorld" Width="200" HorizontalAlignment="Left" VerticalAlignment="Center" AutomationProperties.Name="World"/>
+          </DockPanel>
+          <TextBlock x:Name="MapCursor" DockPanel.Dock="Bottom" Style="{StaticResource Note}" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" Margin="0,8,0,0"
+                     Text="Drag to move, scroll to zoom. Shows the world as it was generated, not what players have built."/>
+          <ScrollViewer DockPanel.Dock="Right" Width="212" VerticalScrollBarVisibility="Auto" Margin="14,0,0,0">
+            <StackPanel Margin="0,0,8,0">
+              <StackPanel.Resources>
+                <Style TargetType="CheckBox"><Setter Property="Margin" Value="0,0,0,7"/></Style>
+                <Style TargetType="ComboBox"><Setter Property="Margin" Value="0,2,0,9"/><Setter Property="Padding" Value="8,4"/></Style>
+              </StackPanel.Resources>
+              <CheckBox x:Name="MapLive" Content="Live" FontWeight="SemiBold" ToolTip="Updates about every 2 seconds while this tab is open. Each update adds lines to the server's log."/>
+              <StackPanel x:Name="MapLiveBox" Margin="20,0,0,10">
+                <TextBlock x:Name="MapClock" Style="{StaticResource Note}" Margin="0,0,0,6"/>
+                <TextBlock Text="Follow"/>
+                <ComboBox x:Name="MapFollow" SelectedIndex="0"><ComboBoxItem Content="Nobody"/></ComboBox>
+                <CheckBox x:Name="MapTrails" Content="Player trails" IsChecked="True"/>
+                <CheckBox x:Name="MapZombies" Content="Zombies" IsChecked="True"/>
+                <CheckBox x:Name="MapAnimals" Content="Animals"/>
+                <CheckBox x:Name="MapVehicles" Content="Vehicles" IsChecked="True"/>
+                <CheckBox x:Name="MapDrops" Content="Airdrops, backpacks" IsChecked="True"/>
+              </StackPanel>
+              <TextBlock Text="Colors"/>
+              <ComboBox x:Name="MapStyleBox" SelectedIndex="0"><ComboBoxItem Content="Terrain"/><ComboBoxItem Content="Biomes"/><ComboBoxItem Content="Height"/></ComboBox>
+              <TextBlock Text="Place names"/>
+              <ComboBox x:Name="MapLabels" SelectedIndex="1"><ComboBoxItem Content="None"/><ComboBoxItem Content="Traders"/><ComboBoxItem Content="Tier 3 and up"/><ComboBoxItem Content="All that fit"/></ComboBox>
+              <TextBlock Text="Text size"/>
+              <ComboBox x:Name="MapText" SelectedIndex="1"><ComboBoxItem Content="Small"/><ComboBoxItem Content="Medium"/><ComboBoxItem Content="Large"/></ComboBox>
+              <CheckBox x:Name="MapShade" Content="Hill shading" IsChecked="True"/>
+              <CheckBox x:Name="MapWater" Content="Water" IsChecked="True"/>
+              <CheckBox x:Name="MapRoads" Content="Roads" IsChecked="True"/>
+              <CheckBox x:Name="MapBuildings" Content="Buildings" IsChecked="True"/>
+              <CheckBox x:Name="MapTraders" Content="Traders" IsChecked="True"/>
+              <CheckBox x:Name="MapGrid" Content="Coordinate grid"/>
+              <CheckBox x:Name="MapPlayers" Content="Players online" IsChecked="True"/>
+              <CheckBox x:Name="MapOffline" Content="Players offline"/>
+              <CheckBox x:Name="MapClaims" Content="Claims and bedrolls" IsChecked="True"/>
+              <TextBlock Text="Save as an image" Style="{StaticResource H2}" Margin="0,8,0,8"/>
+              <TextBlock Text="Longest side"/>
+              <ComboBox x:Name="MapSize" SelectedIndex="2">
+                <ComboBoxItem Content="2048 pixels" Tag="2048"/><ComboBoxItem Content="4096 pixels" Tag="4096"/><ComboBoxItem Content="8192 pixels" Tag="8192"/><ComboBoxItem Content="12288 pixels" Tag="12288"/>
+              </ComboBox>
+              <TextBlock Text="Area"/>
+              <ComboBox x:Name="MapArea" SelectedIndex="0"><ComboBoxItem Content="Whole map"/><ComboBoxItem Content="What is on screen"/></ComboBox>
+              <CheckBox x:Name="MapLegend" Content="Legend and scale" IsChecked="True"/>
+              <CheckBox x:Name="MapSavePeople" Content="Players and claims" ToolTip="Off by default, so sharing the image does not give away where people live."/>
+              <Button x:Name="MapSave" Content="Save image" Style="{StaticResource Primary}" IsEnabled="False" Margin="0,4,0,8"/>
+              <TextBlock x:Name="MapSaveNote" Style="{StaticResource Note}"/>
+            </StackPanel>
+          </ScrollViewer>
+          <Grid>
+            <Border x:Name="MapHost" Background="#20242A"/>
+            <TextBlock x:Name="MapStatus" Foreground="White" TextWrapping="Wrap" TextAlignment="Center" HorizontalAlignment="Center" VerticalAlignment="Center" Margin="30"/>
+          </Grid>
+        </DockPanel>
+      </TabItem>
+
       <TabItem Header="Settings">
         <DockPanel>
           <DockPanel DockPanel.Dock="Top" Margin="0,0,0,12">

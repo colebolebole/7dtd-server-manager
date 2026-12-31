@@ -19,7 +19,7 @@ using System.Windows.Shapes;
 using System.Windows.Threading;
 
 [assembly: AssemblyTitle("7 Days to Die Server Manager")]
-[assembly: AssemblyVersion("0.1.0.0")]
+[assembly: AssemblyVersion("0.2.0.0")]
 
 namespace SevenDaysManager
 {
@@ -44,7 +44,7 @@ namespace SevenDaysManager
             using (var mutex = new Mutex(true, "SevenDaysServerManager_" + dir.ToLowerInvariant().Replace('\\', '_'), out first))
             {
                 if (!first) { MessageBox.Show("Server Manager is already open for this server.", "7 Days to Die Server Manager"); return; }
-                app.Run(new Ui(new GameServer(dir), settings, shots).Window);
+                app.Run(new Ui(new GameServer(dir), settings, shots, Arg(args, "--map-file")).Window);
                 GC.KeepAlive(mutex);
             }
         }
@@ -82,6 +82,7 @@ namespace SevenDaysManager
         readonly TelnetClient telnet = new TelnetClient();
         readonly DispatcherTimer timer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
         readonly string shots;
+        readonly MapTab map;
 
         // What the last check found
         bool ticking, busy, running, wasRunning, expectedStop, restartNeeded, polling;
@@ -90,7 +91,7 @@ namespace SevenDaysManager
         long logPos;
         DateTime? startedAt;
         long memory;
-        DateTime nextTelnet, nextPlayers;
+        DateTime nextTelnet, nextPlayers, nextClock;
         List<Player> players;
         readonly List<DateTime> crashes = new List<DateTime>();
         readonly List<string> activity = new List<string>();
@@ -115,7 +116,7 @@ namespace SevenDaysManager
             El<Button>(name).Click += async (s, e) => { try { await a(); } catch (Exception ex) { ShowError(ex); } };
         }
 
-        public Ui(GameServer server, AppSettings settings, string shots)
+        public Ui(GameServer server, AppSettings settings, string shots, string mapFile)
         {
             this.server = server; this.settings = settings; this.shots = shots;
             using (Stream s = Assembly.GetExecutingAssembly().GetManifestResourceStream("MainWindow.xaml"))
@@ -233,6 +234,8 @@ namespace SevenDaysManager
             if (server.Remote) SetBanner("You opened this over the network. You can read logs and change settings here. To start, stop, back up or manage mods and players, open it on the server PC from the server's own folder.");
             foreach (string b in new[] { "ToggleModBtn", "InstallModBtn", "BackupBtn", "RestoreBtn", "UpdateBtn", "PutBackBtn", "SaveAutoBtn", "AddAdminBtn", "RemoveAccessBtn" })
                 El<Button>(b).IsEnabled = !server.Remote;
+            map = new MapTab(Window, server, Cfg, () => log, () => players, Note) { TestFile = mapFile };
+            map.LiveToggled += () => { nextPlayers = nextClock = DateTime.MinValue; };
             LoadConfig(); LoadMods(); LoadAutomation(); LoadBackups();
             timer.Tick += async (s, e) => await Tick();
             Window.Loaded += async (s, e) => { await Tick(); timer.Start(); if (shots != null) await TakeShots(); };
@@ -311,16 +314,28 @@ namespace SevenDaysManager
         {
             if (!telnet.Connected || polling || DateTime.Now < nextPlayers) return;
             polling = true;
-            nextPlayers = DateTime.Now.AddSeconds(30);
+            nextPlayers = DateTime.Now.AddSeconds(!OnMap ? 30 : map.Live ? 1.5 : 10);
             try
             {
                 List<string> o = await Task.Run(() => telnet.Query("lp", Player.ListEnd, 5000));
                 if (o == null) return;
                 players = Player.Parse(o);
+                if (OnMap && map.WantsThings)
+                {
+                    List<string> e = await Task.Run(() => telnet.Query("le", Player.ListEnd, 5000));
+                    if (e != null) map.SetThings(Thing.Parse(e));
+                }
+                if (OnMap && map.Live && DateTime.Now >= nextClock)
+                {
+                    nextClock = DateTime.Now.AddSeconds(10);
+                    List<string> t = await Task.Run(() => telnet.Query("gettime", new Regex("^Day \\d+,"), 3000));
+                    if (t != null) map.SetClock(t.Last());
+                }
                 var g = El<DataGrid>("PlayersGrid");
                 var sel = g.SelectedItem as Player;
                 g.ItemsSource = players;
                 if (sel != null) g.SelectedItem = players.FirstOrDefault(p => p.EntityId == sel.EntityId);
+                if (OnMap) map.RefreshLive();
             }
             catch (UserError) { }
             finally { polling = false; }
@@ -780,15 +795,20 @@ namespace SevenDaysManager
             catch (Exception e) { Note("Automation problem: " + e.Message); }
         }
 
+        string OpenTab { get { return (string)((TabItem)El<TabControl>("Tabs").SelectedItem).Header; } }
+        bool OnMap { get { return OpenTab == "Map" && Window.WindowState != WindowState.Minimized; } }
+        async void ShowMap() { try { await map.Opened(); } catch (Exception e) { ShowError(e); } }
+
         void TabOpened()
         {
-            switch (El<TabControl>("Tabs").SelectedIndex)
+            switch (OpenTab)
             {
-                case 1: Window.Dispatcher.BeginInvoke(new Action(() => El<TextBox>("ConsoleBox").ScrollToEnd()), DispatcherPriority.Background); break;
-                case 2: LoadAccess(); nextPlayers = DateTime.MinValue; break;
-                case 3: if (Changed().Count == 0) LoadConfig(); break;
-                case 4: LoadMods(); break;
-                case 5: LoadBackups(); break;
+                case "Console": Window.Dispatcher.BeginInvoke(new Action(() => El<TextBox>("ConsoleBox").ScrollToEnd()), DispatcherPriority.Background); break;
+                case "Players": LoadAccess(); nextPlayers = DateTime.MinValue; break;
+                case "Map": nextPlayers = DateTime.MinValue; ShowMap(); break;
+                case "Settings": if (Changed().Count == 0) LoadConfig(); break;
+                case "Mods": LoadMods(); break;
+                case "Backups": LoadBackups(); break;
             }
         }
 
@@ -796,6 +816,7 @@ namespace SevenDaysManager
         {
             if (shots != null) return;
             if (busy) { Info("Wait for this to finish first: " + busyText + "."); e.Cancel = true; return; }
+            if (map.Saving && !Ask("A map image is still being saved. Close anyway and lose it?")) { e.Cancel = true; return; }
             if (Changed().Count > 0 && !Ask("Close without saving your changed settings?")) { e.Cancel = true; return; }
             if (running && (settings.GetBool("autoRestart") || settings.GetBool("daily") || settings.GetBool("autoBackup"))
                 && !Ask("Close the app? The server keeps running, but automatic restarts and backups stop.")) e.Cancel = true;
@@ -840,6 +861,9 @@ namespace SevenDaysManager
             {
                 tabs.SelectedIndex = i;
                 await Task.Delay(1500);
+                for (int t = 0; OpenTab == "Map" && !map.Drawn && t < 60; t++) await Task.Delay(500);
+                if (OpenTab == "Map" && telnet.Connected) { map.StartLive(); await Task.Delay(9000); }
+                await Task.Delay(300);
                 var root = (FrameworkElement)Window.Content;
                 var bmp = new RenderTargetBitmap((int)root.ActualWidth, (int)root.ActualHeight, 96, 96, PixelFormats.Pbgra32);
                 var bg = new DrawingVisual();

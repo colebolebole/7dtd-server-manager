@@ -26,7 +26,7 @@ function Confirm-Dialog {
 function State { (Get-ById 'StateText').Current.Name }
 function Fake { Get-Process 7DaysToDieServer -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq "$srv\7DaysToDieServer.exe" } }
 
-$app = Start-Process $exe "--server `"$srv`" --data `"$data`"" -PassThru
+$app = Start-Process $exe "--server `"$srv`" --data `"$data`" --map-file `"$Work\from-window.png`"" -PassThru
 try {
     $win = Wait-For { $A::RootElement.FindFirst($T::Children, (New-Object Windows.Automation.PropertyCondition $A::ProcessIdProperty, $app.Id)) }
     Test-That 'shows Stopped' (Wait-For { (State) -eq 'Stopped' })
@@ -44,6 +44,27 @@ try {
     Select-Tab 'Players'
     Test-That 'lists players' (Wait-For { Get-ByName $win 'Mara, the Builder' })
     Test-That 'lists bans' (Wait-For { Get-ByName $win 'Griefer' })
+
+    Select-Tab 'Map'
+    Test-That 'map loads' (Wait-For { (Get-ById 'MapSave').Current.IsEnabled } 30)
+    Test-That 'picks the world the server uses' ((Get-ById 'MapWorld').GetCurrentPattern([Windows.Automation.SelectionPattern]::Pattern).Current.GetSelection()[0].Current.Name -eq 'Navezgane')
+    Invoke-Element (Get-ById 'MapIn')
+    Test-That 'shows the image size' ((Get-ById 'MapSaveNote').Current.Name -match '^8192 x 8192 pixels')
+    Invoke-Element (Get-ById 'MapSave')
+    Test-That 'saves a map image' (Wait-For { (Get-ById 'MapSaveNote').Current.Name -match '^Saved from-window.png' } 40)
+
+    $live = Get-ById 'MapLive'
+    $live.GetCurrentPattern([Windows.Automation.TogglePattern]::Pattern).Toggle()
+    Test-That 'live map shows the game time' (Wait-For { (Get-ById 'MapClock').Current.Name -eq 'Day 7, 14:32' })
+    $n = @(Get-Content "$srv\commands.txt" | Where-Object { $_ -eq 'le' }).Count
+    Start-Sleep 7
+    $n = @(Get-Content "$srv\commands.txt" | Where-Object { $_ -eq 'le' }).Count - $n
+    Test-That "live map keeps updating ($n times in 7 seconds)" ($n -ge 2 -and $n -le 5)
+    Select-Tab 'Overview'
+    Start-Sleep 2
+    $n = (Get-Content "$srv\commands.txt").Count
+    Start-Sleep 5
+    Test-That 'live updates stop on other tabs' ((Get-Content "$srv\commands.txt").Count -eq $n)
 
     Select-Tab 'Settings'
     Set-Text (Get-ByName $win 'ServerPassword') 'test pass'

@@ -9,12 +9,25 @@ A Windows app for running a 7 Days to Die dedicated server. It is a single small
 - **Overview:** start, stop and restart the server, see its status, and get warnings about common problems. Send messages, change the time of day or call an airdrop.
 - **Console:** follow the live log without the shader noise, and send commands.
 - **Players:** kick, ban and unban players, and add or remove admins.
+- **Map:** see the whole world with roads, buildings, traders, players and land claims, follow players live, and save it as an image up to 12288 pixels wide.
 - **Settings:** search and edit everything in `serverconfig.xml`. Your comments and layout are kept, and a copy is saved before each change.
 - **Mods:** turn mods on or off, or install them from a zip.
 - **Backups:** back up and restore saved games, and update the server through Steam without losing your settings.
 - **Automation:** restart after a crash, restart daily with a warning to players, and back up on a schedule.
 
+![Map tab in Live mode](docs/map.png)
+
 ![Players tab](docs/players.png)
+
+## The map
+
+The map is drawn from the world's own files, so it covers everything from the start, explored or not. It shows the world as it was generated, not what players have built. It works with Navezgane, the worlds that come with the game, and random ones.
+
+**Live** updates it about every 2 seconds while the Map tab is open. It adds the game time, player trails, zombies, vehicles, airdrops and dropped backpacks, and can keep one player in view. The game only lists creatures and vehicles in areas that are loaded, which usually means near players. Each update adds lines to the server's log.
+
+**Save image** writes a PNG or JPEG of the whole map or just the part on screen, from 2048 to 12288 pixels, using the colors and layers you have chosen. Players and claims are left out unless you tick them, so you can share a map without giving away where people live. The largest size needs about 1.3 GB of free memory while it saves.
+
+![A saved image of Navezgane](docs/navezgane.jpg)
 
 ## Install
 
@@ -48,7 +61,7 @@ powershell -ExecutionPolicy Bypass -File .\build.ps1
 
 ## Testing status
 
-The app was written for V3.5.0. Its automated tests use a stand-in server, and starting, stopping and player commands have not yet been confirmed on a real one. Make a backup before you rely on it.
+The app was written for V3.5.0. Its automated tests use a stand-in server. Connecting to a real server and requesting its player list works, but starting, stopping, kicking and banning, and the Live map have not yet been confirmed on one. Make a backup before you rely on it.
 
 To run the tests, point `-ConfigFrom` at a real server folder. It is only read from, to copy its config files.
 
@@ -56,6 +69,7 @@ To run the tests, point `-ConfigFrom` at a real server folder. It is only read f
 $work = "$env:TEMP\7dtd-manager-test"
 powershell -ExecutionPolicy Bypass -File .\tests\setup-fake.ps1 -Work $work -ConfigFrom "C:\path\to\server"
 & "$work\CoreTests.exe" "$work\server" $work
+& "$work\MapTests.exe" test "$work\server" $work
 ```
 
 The window test opens the app and clicks through it. Use a new `-Work` folder and run `setup-fake.ps1` again first:
@@ -71,6 +85,8 @@ powershell -ExecutionPolicy Bypass -File .\tests\ui-test.ps1 -Work $work
 | Path | Contents |
 |---|---|
 | `src/Core.cs` | Server control, config, mods and backups |
+| `src/Map.cs` | Reading worlds, drawing the map and saving images |
+| `src/MapTab.cs` | Map tab and Live mode |
 | `src/App.cs` | Window behavior and automation |
 | `src/MainWindow.xaml` | Window layout |
 | `tests/` | Stand-in server and tests |
