@@ -18,15 +18,9 @@ A Windows app for running a 7 Days to Die dedicated server. It is a single small
 
 ## Install
 
-1. Download or clone this repository.
-2. Build the app from the repository folder. This uses the C# compiler that comes with Windows:
-
-   ```powershell
-   powershell -ExecutionPolicy Bypass -File .\build.ps1
-   ```
-
-3. Make a folder named `ServerManager` inside your server's folder and copy `ServerManager.exe` into it.
-4. Run it on the PC that hosts the server.
+1. Download `ServerManager.exe` from the [latest release](https://github.com/colebolebole/7dtd-server-manager/releases/latest).
+2. Make a folder named `ServerManager` inside your server's folder and put `ServerManager.exe` in it.
+3. Run it on the PC that hosts the server. Windows may warn you because the app isn't signed.
 
 The app looks for the server in the folder above its own. If it can't find one, it asks you to pick `7DaysToDieServer.exe`.
 
@@ -43,6 +37,14 @@ The app looks for the server in the folder above its own. If it can't find one, 
 The server can close at startup with `NoLoginTicket` or `Failed creating DeviceId` in its log when Epic Online Services refuses its sign-in. **Run without Epic** on the Overview tab gets around this.
 
 It also turns off Easy Anti-Cheat and limits the server to Steam players. Set a server password first, and switch Epic back on when it works again.
+
+## Build it yourself
+
+Run this in the repository folder. It uses the C# compiler that comes with Windows.
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\build.ps1
+```
 
 ## Testing status
 
