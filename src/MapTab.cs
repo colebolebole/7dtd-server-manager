@@ -125,6 +125,7 @@ namespace SevenDaysManager
         bool loading, filling;
         CancellationTokenSource saving;
         public bool Saving { get { return saving != null; } }
+        public string Want;       // folder of a world to show when the tab opens
         public string TestFile;   // lets the tests skip the save dialog
         readonly Dictionary<string, List<Point>> trails = new Dictionary<string, List<Point>>();
         List<Thing> things = new List<Thing>();
@@ -232,8 +233,7 @@ namespace SevenDaysManager
         // The world the server is using; a random world's real name is only in the log.
         string CurrentWorld()
         {
-            string w = cfg("GameWorld");
-            return w == "RWG" || w == "" ? log().World ?? "" : w;
+            return Worlds.Current(cfg("GameWorld"), log());
         }
 
         public async Task Opened()
@@ -245,8 +245,9 @@ namespace SevenDaysManager
             var old = box.SelectedItem as WorldFolder;
             filling = true;
             box.ItemsSource = found;
-            WorldFolder pick = (old == null ? null : found.FirstOrDefault(w => w.Path == old.Path))
+            WorldFolder pick = (Want == null ? null : found.FirstOrDefault(w => w.Path == Want)) ?? (old == null ? null : found.FirstOrDefault(w => w.Path == old.Path))
                 ?? found.FirstOrDefault(w => w.Name.Equals(cur, StringComparison.OrdinalIgnoreCase));
+            Want = null;
             box.SelectedItem = pick;
             filling = false;
             if (pick == null)

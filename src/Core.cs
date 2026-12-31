@@ -449,6 +449,12 @@ namespace SevenDaysManager
             finally { CloseHandle(h); }
         }
 
+        // The world builder runs the same program, so its process IDs are kept here to tell the two apart.
+        static readonly HashSet<int> builders = new HashSet<int>();
+        public static Process StartBuilder(ProcessStartInfo si) { lock (builders) { Process p = Process.Start(si); builders.Add(p.Id); return p; } }
+        public static void ForgetBuilder(int pid) { lock (builders) builders.Remove(pid); }
+        static bool IsBuilder(int pid) { lock (builders) return builders.Contains(pid); }
+
         // Only ever returns the process started from this server's own folder.
         public Process FindProcess()
         {
@@ -457,7 +463,7 @@ namespace SevenDaysManager
             Process found = null;
             foreach (Process p in Process.GetProcessesByName(ExeName))
             {
-                if (found == null && string.Equals(ImagePath(p.Id), want, StringComparison.OrdinalIgnoreCase)) found = p;
+                if (found == null && !IsBuilder(p.Id) && string.Equals(ImagePath(p.Id), want, StringComparison.OrdinalIgnoreCase)) found = p;
                 else p.Dispose();
             }
             return found;

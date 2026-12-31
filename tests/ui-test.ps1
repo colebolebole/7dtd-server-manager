@@ -66,6 +66,17 @@ try {
     Start-Sleep 5
     Test-That 'live updates stop on other tabs' ((Get-Content "$srv\commands.txt").Count -eq $n)
 
+    Select-Tab 'Worlds'
+    Test-That 'lists worlds' (Wait-For { Get-ByName $win '512 x 512' })
+    Set-Text (Get-ById 'NewSeed') 'ui seed'
+    Set-Text (Get-ById 'NewName') 'Made Here'
+    (Get-ById 'NewUse').GetCurrentPattern([Windows.Automation.TogglePattern]::Pattern).Toggle()
+    Invoke-Element (Get-ById 'MakeWorldBtn')
+    Test-That 'button becomes Cancel' (Wait-For { (Get-ById 'MakeWorldBtn').Current.Name -eq 'Cancel' } 5)
+    Test-That 'creates a world and puts it in use' (Wait-For { (Get-ById 'MakeStatus').Current.Name -match '^Made Made Here\. The server will use it' } 30)
+    Test-That 'config points at the new world' ([IO.File]::ReadAllText("$srv\serverconfig.xml") -match 'name="GameWorld"\s+value="Made Here"')
+    Test-That 'server kept running meanwhile' ((State) -eq 'Running')
+
     Select-Tab 'Settings'
     Set-Text (Get-ByName $win 'ServerPassword') 'test pass'
     Invoke-Element (Get-ById 'SaveCfgBtn')

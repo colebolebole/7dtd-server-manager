@@ -10,6 +10,7 @@ A Windows app for running a 7 Days to Die dedicated server. It is a single small
 - **Console:** follow the live log without the shader noise, and send commands.
 - **Players:** kick, ban and unban players, and add or remove admins.
 - **Map:** see the whole world with roads, buildings, traders, players and land claims, follow players live, and save it as an image up to 12288 pixels wide.
+- **Worlds:** create worlds from a seed while the server keeps running, switch the server between them, and rename, export, import or delete them.
 - **Settings:** search and edit everything in `serverconfig.xml`. Your comments and layout are kept, and a copy is saved before each change.
 - **Mods:** turn mods on or off, or install them from a zip.
 - **Backups:** back up and restore saved games, and update the server through Steam without losing your settings.
@@ -28,6 +29,18 @@ The map is drawn from the world's own files, so it covers everything from the st
 **Save image** writes a PNG or JPEG of the whole map or just the part on screen, from 2048 to 12288 pixels, using the colors and layers you have chosen. Players and claims are left out unless you tick them, so you can share a map without giving away where people live. The largest size needs about 1.3 GB of free memory while it saves.
 
 ![A saved image of Navezgane](docs/navezgane.jpg)
+
+## Worlds
+
+![Worlds tab](docs/worlds.png)
+
+**Create world** starts a second, hidden copy of the server program with its own ports, settings and data folder, because the game can only generate a world while a server starts. It closes as soon as the world is ready, and your real server and its settings are not touched. In testing, the smallest size took about a minute on a fast PC. Expect several minutes for large worlds or slower PCs.
+
+You choose the seed, size and name. The game's other generation options, such as towns and rivers, cannot be set for a dedicated server. The smallest size needs about 4 GB of free memory and the largest about 6 GB. The app warns you if there is less.
+
+**Use on server** writes the world and saved game name to `serverconfig.xml`, after saving a copy, and offers to restart. You can continue one of the world's saved games or type a new name to start over. Your previous world and its saved games stay, so you can switch back.
+
+**Delete** moves a world to the Recycle Bin, and keeps its saved games unless you tick them too. Worlds that come with the game, and the world in use, cannot be deleted.
 
 ## Install
 
@@ -61,7 +74,7 @@ powershell -ExecutionPolicy Bypass -File .\build.ps1
 
 ## Testing status
 
-The app was written for V3.5.0. Its automated tests use a stand-in server. Connecting to a real server and requesting its player list works, but starting, stopping, kicking and banning, and the Live map have not yet been confirmed on one. Make a backup before you rely on it.
+The app was written for V3.5.0. Creating and switching worlds, starting, saving, stopping, and the commands behind the player list and Live map have been tested with the real server program. Kicking, banning and updating through Steam have only been tested with a stand-in, or not at all. Make a backup before you rely on it.
 
 To run the tests, point `-ConfigFrom` at a real server folder. It is only read from, to copy its config files.
 
@@ -70,6 +83,7 @@ $work = "$env:TEMP\7dtd-manager-test"
 powershell -ExecutionPolicy Bypass -File .\tests\setup-fake.ps1 -Work $work -ConfigFrom "C:\path\to\server"
 & "$work\CoreTests.exe" "$work\server" $work
 & "$work\MapTests.exe" test "$work\server" $work
+& "$work\WorldTests.exe" test "$work\server" $work
 ```
 
 The window test opens the app and clicks through it. Use a new `-Work` folder and run `setup-fake.ps1` again first:
@@ -87,6 +101,8 @@ powershell -ExecutionPolicy Bypass -File .\tests\ui-test.ps1 -Work $work
 | `src/Core.cs` | Server control, config, mods and backups |
 | `src/Map.cs` | Reading worlds, drawing the map and saving images |
 | `src/MapTab.cs` | Map tab and Live mode |
+| `src/Worlds.cs` | Creating and managing worlds |
+| `src/WorldsTab.cs` | Worlds tab |
 | `src/App.cs` | Window behavior and automation |
 | `src/MainWindow.xaml` | Window layout |
 | `tests/` | Stand-in server and tests |

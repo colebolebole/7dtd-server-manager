@@ -22,6 +22,9 @@ static class FakeServer
         log = new StreamWriter(new FileStream(path, FileMode.Create, FileAccess.Write, FileShare.ReadWrite));
         Log("Version: V 3.5.0 (b16) Compatibility Version: V 3.5.0, Build: WindowsPlayer 64 Bit");
         Log("[SaveDataUtils] UserGameDataDir: " + Path.Combine(dir, "userdata"));
+        string cfg = Array.Find(a, x => x.StartsWith("-configfile=")) ?? "";
+        cfg = cfg.Substring(cfg.IndexOf('=') + 1);
+        if (Path.IsPathRooted(cfg)) { BuildWorld(cfg, dir); return; }
         int port = int.Parse(File.ReadAllText(Path.Combine(dir, "fakeport.txt")));
         string pwFile = Path.Combine(dir, "fakepassword.txt");
         string pw = File.Exists(pwFile) ? File.ReadAllText(pwFile) : "";
@@ -37,6 +40,31 @@ static class FakeServer
             t.IsBackground = true;
             t.Start();
         }
+    }
+    // What the real program does when started with GameWorld = RWG, in miniature.
+    static void BuildWorld(string cfg, string dir)
+    {
+        var x = new System.Xml.XmlDocument();
+        x.Load(cfg);
+        Func<string, string> get = n => ((System.Xml.XmlElement)x.SelectSingleNode("//property[@name='" + n + "']")).GetAttribute("value");
+        if (get("GameWorld") != "RWG" || get("ServerVisibility") != "0") throw new Exception("wrong settings");
+        Log("WorldGenerator:Time 0:01: Fake step");
+        if (get("WorldGenSeed") == "slow") Thread.Sleep(60000);
+        Thread.Sleep(1200);
+        if (get("WorldGenSeed") == "fail") { lock (gate) { log.WriteLine("2026-12-31T10:00:00 5.000 ERR fake problem"); log.Flush(); } return; }
+        string to = Path.Combine(get("UserDataFolder"), "GeneratedWorlds", "Fake Valley");
+        Directory.CreateDirectory(to);
+        foreach (string f in Directory.GetFiles(Path.Combine(dir, "Data", "Worlds", "Navezgane"))) File.Copy(f, Path.Combine(to, Path.GetFileName(f)));
+        long size = long.Parse(get("WorldGenSize"));
+        using (var h = new FileStream(Path.Combine(to, "dtm.raw"), FileMode.Open)) h.SetLength(size * size * 2);
+        var info = new System.Xml.XmlDocument();
+        info.LoadXml("<MapInfo><property name=\"Seed\" value=\"-17\" /><property class=\"Generation\"><property name=\"Seed\" value=\"\" /></property></MapInfo>");
+        ((System.Xml.XmlElement)info.SelectSingleNode("//property/property")).SetAttribute("value", get("WorldGenSeed"));
+        info.Save(Path.Combine(to, "map_info.xml"));
+        Log("RWG SaveData in 0.1 s");
+        Thread.Sleep(800);
+        Log("StartGame done");
+        Thread.Sleep(60000);
     }
     static void Serve(TcpClient c, string pw, string dir)
     {

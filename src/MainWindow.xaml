@@ -237,6 +237,50 @@
         </DockPanel>
       </TabItem>
 
+      <TabItem Header="Worlds">
+        <DockPanel>
+          <TextBlock DockPanel.Dock="Top" Text="Worlds" Style="{StaticResource H1}"/>
+          <StackPanel DockPanel.Dock="Bottom">
+            <WrapPanel Margin="0,10,0,0">
+              <Button x:Name="UseWorldBtn" Content="Use on server" Style="{StaticResource Primary}"/><Button x:Name="ShowWorldBtn" Content="Show on map"/>
+              <Button x:Name="RenameWorldBtn" Content="Rename"/><Button x:Name="ExportWorldBtn" Content="Export"/><Button x:Name="DeleteWorldBtn" Content="Delete"/>
+              <Button x:Name="ImportWorldBtn" Content="Import from zip"/><Button x:Name="OpenWorldsBtn" Content="Open folder"/>
+            </WrapPanel>
+            <TextBlock Text="Create a world" Style="{StaticResource H2}"/>
+            <Border Background="White" BorderBrush="{StaticResource Line}" BorderThickness="1" CornerRadius="4" Padding="16,12">
+              <StackPanel>
+                <Grid>
+                  <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="160"/><ColumnDefinition/></Grid.ColumnDefinitions>
+                  <Grid.RowDefinitions><RowDefinition/><RowDefinition/></Grid.RowDefinitions>
+                  <TextBlock Text="Seed" Margin="0,0,0,4"/><TextBlock Grid.Column="2" Text="Size in blocks" Margin="0,0,0,4"/><TextBlock Grid.Column="3" Text="Name (optional)" Margin="12,0,0,4"/>
+                  <TextBox x:Name="NewSeed" Grid.Row="1" Margin="0,0,8,0" ToolTip="The same seed and size always make the same world."/>
+                  <Button x:Name="RandomSeedBtn" Grid.Row="1" Grid.Column="1" Content="Random" Margin="0,0,12,0"/>
+                  <ComboBox x:Name="NewSize" Grid.Row="1" Grid.Column="2" AutomationProperties.Name="Size"/>
+                  <TextBox x:Name="NewName" Grid.Row="1" Grid.Column="3" Margin="12,0,0,0" ToolTip="Leave empty to use the name the game makes up."/>
+                </Grid>
+                <DockPanel Margin="0,12,0,0">
+                  <Button x:Name="MakeWorldBtn" DockPanel.Dock="Right" Content="Create world" Style="{StaticResource Primary}" Margin="0"/>
+                  <CheckBox x:Name="NewUse" Content="Use it on the server when it is ready"/>
+                </DockPanel>
+              </StackPanel>
+            </Border>
+            <TextBlock x:Name="MakeStatus" FontWeight="SemiBold" TextWrapping="Wrap" Margin="0,10,0,0"/>
+            <TextBlock x:Name="WorldNote" Style="{StaticResource Note}" Margin="0,4,0,0"
+               Text="Creating a world takes a few minutes. The server can keep running, but it may slow down meanwhile."/>
+          </StackPanel>
+          <DataGrid x:Name="WorldsGrid"><DataGrid.Columns>
+            <DataGridTextColumn Header="In use" Binding="{Binding InUse}" Width="65"/>
+            <DataGridTextColumn Header="World" Binding="{Binding Name}" Width="*"/>
+            <DataGridTextColumn Header="Size" Binding="{Binding Size}" Width="115"/>
+            <DataGridTextColumn Header="Seed" Binding="{Binding Seed}" Width="100"/>
+            <DataGridTextColumn Header="Type" Binding="{Binding Kind}" Width="90"/>
+            <DataGridTextColumn Header="Saved games" Binding="{Binding Saves}" Width="118"/>
+            <DataGridTextColumn Header="Made" Binding="{Binding Made}" Width="142"/>
+            <DataGridTextColumn Header="Disk" Binding="{Binding Disk}" Width="75"/>
+          </DataGrid.Columns></DataGrid>
+        </DockPanel>
+      </TabItem>
+
       <TabItem Header="Settings">
         <DockPanel>
           <DockPanel DockPanel.Dock="Top" Margin="0,0,0,12">

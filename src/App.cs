@@ -19,7 +19,7 @@ using System.Windows.Shapes;
 using System.Windows.Threading;
 
 [assembly: AssemblyTitle("7 Days to Die Server Manager")]
-[assembly: AssemblyVersion("0.2.0.0")]
+[assembly: AssemblyVersion("0.3.0.0")]
 
 namespace SevenDaysManager
 {
@@ -74,7 +74,7 @@ namespace SevenDaysManager
         }
     }
 
-    public class Ui
+    public partial class Ui
     {
         public readonly Window Window;
         readonly GameServer server;
@@ -236,6 +236,7 @@ namespace SevenDaysManager
                 El<Button>(b).IsEnabled = !server.Remote;
             map = new MapTab(Window, server, Cfg, () => log, () => players, Note) { TestFile = mapFile };
             map.LiveToggled += () => { nextPlayers = nextClock = DateTime.MinValue; };
+            SetUpWorlds();
             LoadConfig(); LoadMods(); LoadAutomation(); LoadBackups();
             timer.Tick += async (s, e) => await Tick();
             Window.Loaded += async (s, e) => { await Tick(); timer.Start(); if (shots != null) await TakeShots(); };
@@ -797,6 +798,7 @@ namespace SevenDaysManager
 
         string OpenTab { get { return (string)((TabItem)El<TabControl>("Tabs").SelectedItem).Header; } }
         bool OnMap { get { return OpenTab == "Map" && Window.WindowState != WindowState.Minimized; } }
+        async void ShowWorlds() { try { await LoadWorlds(); } catch (Exception e) { ShowError(e); } }
         async void ShowMap() { try { await map.Opened(); } catch (Exception e) { ShowError(e); } }
 
         void TabOpened()
@@ -806,6 +808,7 @@ namespace SevenDaysManager
                 case "Console": Window.Dispatcher.BeginInvoke(new Action(() => El<TextBox>("ConsoleBox").ScrollToEnd()), DispatcherPriority.Background); break;
                 case "Players": LoadAccess(); nextPlayers = DateTime.MinValue; break;
                 case "Map": nextPlayers = DateTime.MinValue; ShowMap(); break;
+                case "Worlds": ShowWorlds(); break;
                 case "Settings": if (Changed().Count == 0) LoadConfig(); break;
                 case "Mods": LoadMods(); break;
                 case "Backups": LoadBackups(); break;
@@ -816,6 +819,7 @@ namespace SevenDaysManager
         {
             if (shots != null) return;
             if (busy) { Info("Wait for this to finish first: " + busyText + "."); e.Cancel = true; return; }
+            if (making != null && !Ask("A world is still being made. Close anyway and lose it?")) { e.Cancel = true; return; }
             if (map.Saving && !Ask("A map image is still being saved. Close anyway and lose it?")) { e.Cancel = true; return; }
             if (Changed().Count > 0 && !Ask("Close without saving your changed settings?")) { e.Cancel = true; return; }
             if (running && (settings.GetBool("autoRestart") || settings.GetBool("daily") || settings.GetBool("autoBackup"))

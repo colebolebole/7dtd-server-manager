@@ -4,13 +4,16 @@ $ErrorActionPreference = 'Stop'
 $csc = "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe"
 $srv = "$Work\server"
 New-Item -ItemType Directory -Force "$srv\Mods\0_TFP_Harmony", "$srv\Mods\TFP_CommandExtensions", "$srv\userdata\Saves\Navezgane\MyGame" | Out-Null
-& $csc /nologo "/out:$srv\7DaysToDieServer.exe" "$PSScriptRoot\FakeServer.cs"; if ($LASTEXITCODE) { throw 'fake server build failed' }
+& $csc /nologo "/out:$srv\7DaysToDieServer.exe" /reference:System.Xml.dll "$PSScriptRoot\FakeServer.cs"; if ($LASTEXITCODE) { throw 'fake server build failed' }
 & $csc /nologo "/out:$Work\CoreTests.exe" /reference:System.Xml.dll /reference:System.IO.Compression.dll /reference:System.IO.Compression.FileSystem.dll "$PSScriptRoot\CoreTests.cs" "$PSScriptRoot\..\src\Core.cs"
 if ($LASTEXITCODE) { throw 'test build failed' }
 $wpf = "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\WPF"
 & $csc /nologo /platform:x64 "/out:$Work\MapTests.exe" "/reference:$wpf\PresentationCore.dll" "/reference:$wpf\WindowsBase.dll" /reference:System.Xaml.dll /reference:System.Xml.dll `
     /reference:System.IO.Compression.dll /reference:System.IO.Compression.FileSystem.dll "$PSScriptRoot\MapTests.cs" "$PSScriptRoot\..\src\Core.cs" "$PSScriptRoot\..\src\Map.cs"
 if ($LASTEXITCODE) { throw 'map test build failed' }
+& $csc /nologo /platform:x64 "/out:$Work\WorldTests.exe" "/reference:$wpf\PresentationCore.dll" "/reference:$wpf\WindowsBase.dll" /reference:System.Xaml.dll /reference:System.Xml.dll `
+    /reference:System.IO.Compression.dll /reference:System.IO.Compression.FileSystem.dll "$PSScriptRoot\WorldTests.cs" "$PSScriptRoot\..\src\Core.cs" "$PSScriptRoot\..\src\Map.cs" "$PSScriptRoot\..\src\Worlds.cs"
+if ($LASTEXITCODE) { throw 'world test build failed' }
 & "$Work\MapTests.exe" make $srv
 if ($LASTEXITCODE) { throw 'could not make the test world' }
 Copy-Item "$ConfigFrom\serverconfig.xml" $srv
