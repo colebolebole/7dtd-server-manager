@@ -74,3 +74,7 @@ powershell -ExecutionPolicy Bypass -File .\tests\ui-test.ps1 -Work $work
 | `tests/` | Stand-in server and tests |
 
 This is an unofficial tool, not affiliated with The Fun Pimps.
+
+## License
+
+[MIT](LICENSE)
