@@ -19,7 +19,7 @@ using System.Windows.Shapes;
 using System.Windows.Threading;
 
 [assembly: AssemblyTitle("7 Days to Die Server Manager")]
-[assembly: AssemblyVersion("0.3.0.0")]
+[assembly: AssemblyVersion("0.3.1.0")]
 
 namespace SevenDaysManager
 {
@@ -153,22 +153,14 @@ namespace SevenDaysManager
                 telnet.Send("ban add " + p.EntityId + " " + n + " days"); After("Banned " + p.Name + " for " + n + " days");
             });
             Click("AdminBtn", () => { Player p = Picked(); if (p != null && Ask("Give " + p.Name + " full admin rights?")) { telnet.Send("admin add " + p.EntityId + " 0"); After("Made " + p.Name + " an admin"); } });
-            Click("AddAdminBtn", () =>
+            Click("UnbanBtn", () =>
             {
-                string id = Prompt("Add admin", "17-digit Steam ID (steamID64)", ""); if (id == null) return;
-                id = id.Trim(); if (id.StartsWith("Steam_")) id = id.Substring(6);
-                if (!Regex.IsMatch(id, "^7656\\d{13}$")) throw new UserError("That is not a 17-digit Steam ID. It should start with 7656.");
-                telnet.Send("admin add Steam_" + id + " 0"); After("Made Steam_" + id + " an admin");
-            });
-            Click("RemoveAccessBtn", () =>
-            {
-                var a = El<DataGrid>("AccessGrid").SelectedItem as AccessEntry;
-                if (a == null) throw new UserError("Select an admin or ban first.");
+                var a = El<DataGrid>("BansGrid").SelectedItem as AccessEntry;
+                if (a == null) throw new UserError("Select a ban first.");
                 if (!Regex.IsMatch(a.Id, "^\\w+$")) throw new UserError("That ID has unexpected characters. Remove it in serveradmin.xml.");
-                bool admin = a.Kind == "Admin";
-                if (!Ask((admin ? "Remove admin rights from " : "Lift the ban on ") + (a.Name == "" ? a.Id : a.Name) + "?")) return;
-                telnet.Send((admin ? "admin remove " : "ban remove ") + a.Id); After((admin ? "Removed admin " : "Unbanned ") + a.Id);
+                if (Ask("Lift the ban on " + (a.Name == "" ? a.Id : a.Name) + "?")) { telnet.Send("ban remove " + a.Id); After("Unbanned " + a.Id); }
             });
+            SetUpAdmins();
 
             Click("SaveCfgBtn", SaveConfig);
             Click("ReloadCfgBtn", LoadConfig);
@@ -232,7 +224,7 @@ namespace SevenDaysManager
             Window.Closed += (s, e) => { timer.Stop(); telnet.Dispose(); };
 
             if (server.Remote) SetBanner("You opened this over the network. You can read logs and change settings here. To start, stop, back up or manage mods and players, open it on the server PC from the server's own folder.");
-            foreach (string b in new[] { "ToggleModBtn", "InstallModBtn", "BackupBtn", "RestoreBtn", "UpdateBtn", "PutBackBtn", "SaveAutoBtn", "AddAdminBtn", "RemoveAccessBtn" })
+            foreach (string b in new[] { "ToggleModBtn", "InstallModBtn", "BackupBtn", "RestoreBtn", "UpdateBtn", "PutBackBtn", "SaveAutoBtn", "AddAdminBtn", "RemoveAdminBtn" })
                 El<Button>(b).IsEnabled = !server.Remote;
             map = new MapTab(Window, server, Cfg, () => log, () => players, Note) { TestFile = mapFile };
             map.LiveToggled += () => { nextPlayers = nextClock = DateTime.MinValue; };
@@ -379,7 +371,7 @@ namespace SevenDaysManager
             El<Button>("StartBtn").IsEnabled = local && !busy && !running;
             El<Button>("StopBtn").IsEnabled = local && !busy && running;
             El<Button>("RestartBtn").IsEnabled = local && !busy && running;
-            foreach (string b in new[] { "SayBtn", "SaveWorldBtn", "DayBtn", "NightBtn", "AirdropBtn", "SendBtn", "KickBtn", "BanBtn", "AdminBtn", "AddAdminBtn", "RemoveAccessBtn", "RefreshPlayersBtn" })
+            foreach (string b in new[] { "SayBtn", "SaveWorldBtn", "DayBtn", "NightBtn", "AirdropBtn", "SendBtn", "KickBtn", "BanBtn", "AdminBtn", "UnbanBtn", "RefreshPlayersBtn" })
                 El<Button>(b).IsEnabled = telnet.Connected;
             foreach (string b in new[] { "BackupBtn", "RestoreBtn", "InstallModBtn", "ToggleModBtn", "UpdateBtn", "PutBackBtn", "EpicBtn" })
                 El<Button>(b).IsEnabled = !busy && (local || b == "EpicBtn");
@@ -582,14 +574,6 @@ namespace SevenDaysManager
             nextPlayers = DateTime.MinValue;
             try { LoadAccess(); } catch (Exception) { }
         }
-        void LoadAccess()
-        {
-            if (server.Remote) return;
-            string f = Cfg("AdminFileName");
-            El<DataGrid>("AccessGrid").ItemsSource = AccessEntry.Load(
-                System.IO.Path.Combine(server.UserDataDir(log), "Saves", f == "" ? "serveradmin.xml" : f));
-        }
-
         // ------------------------------------------------ settings
         class Row { public ConfigItem Item; public Func<string> Get; public FrameworkElement View; public string Group; }
         readonly List<Row> rows = new List<Row>();
@@ -807,6 +791,7 @@ namespace SevenDaysManager
             {
                 case "Console": Window.Dispatcher.BeginInvoke(new Action(() => El<TextBox>("ConsoleBox").ScrollToEnd()), DispatcherPriority.Background); break;
                 case "Players": LoadAccess(); nextPlayers = DateTime.MinValue; break;
+                case "Admins": LoadAccess(); break;
                 case "Map": nextPlayers = DateTime.MinValue; ShowMap(); break;
                 case "Worlds": ShowWorlds(); break;
                 case "Settings": if (Changed().Count == 0) LoadConfig(); break;

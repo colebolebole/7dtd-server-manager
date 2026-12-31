@@ -161,17 +161,45 @@
             <Button x:Name="KickBtn" Content="Kick"/><Button x:Name="BanBtn" Content="Ban"/>
             <Button x:Name="AdminBtn" Content="Make admin"/><Button x:Name="RefreshPlayersBtn" Content="Refresh"/>
           </WrapPanel>
-          <TextBlock Grid.Row="3" Text="Admins and bans" Style="{StaticResource H2}"/>
-          <DataGrid x:Name="AccessGrid" Grid.Row="4"><DataGrid.Columns>
-            <DataGridTextColumn Header="Type" Binding="{Binding Kind}" Width="90"/>
+          <TextBlock Grid.Row="3" Text="Bans" Style="{StaticResource H2}"/>
+          <DataGrid x:Name="BansGrid" Grid.Row="4"><DataGrid.Columns>
             <DataGridTextColumn Header="Name" Binding="{Binding Name}" Width="*"/>
             <DataGridTextColumn Header="ID" Binding="{Binding Id}" Width="220"/>
             <DataGridTextColumn Header="Detail" Binding="{Binding Detail}" Width="*"/>
           </DataGrid.Columns></DataGrid>
           <WrapPanel Grid.Row="5" Margin="0,10,0,0">
-            <Button x:Name="AddAdminBtn" Content="Add admin by Steam ID"/><Button x:Name="RemoveAccessBtn" Content="Remove selected"/>
+            <Button x:Name="UnbanBtn" Content="Lift ban"/>
           </WrapPanel>
         </Grid>
+      </TabItem>
+
+      <TabItem Header="Admins">
+        <DockPanel>
+          <TextBlock DockPanel.Dock="Top" Text="Admins" Style="{StaticResource H1}"/>
+          <StackPanel DockPanel.Dock="Bottom">
+            <WrapPanel Margin="0,10,0,0"><Button x:Name="RemoveAdminBtn" Content="Remove selected"/></WrapPanel>
+            <TextBlock Text="Add an admin" Style="{StaticResource H2}"/>
+            <Border Background="White" BorderBrush="{StaticResource Line}" BorderThickness="1" CornerRadius="4" Padding="16,12">
+              <Grid>
+                <Grid.ColumnDefinitions><ColumnDefinition Width="2*"/><ColumnDefinition Width="*"/><ColumnDefinition Width="80"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                <Grid.RowDefinitions><RowDefinition/><RowDefinition/></Grid.RowDefinitions>
+                <TextBlock Text="Steam ID or profile link" Margin="0,0,0,4"/><TextBlock Grid.Column="1" Text="Name (optional)" Margin="12,0,0,4"/><TextBlock Grid.Column="2" Text="Level" Margin="12,0,0,4"/>
+                <TextBox x:Name="AdminId" Grid.Row="1" ToolTip="17 digits starting with 7656119. A steamcommunity.com/profiles link works too."/>
+                <TextBox x:Name="AdminName" Grid.Row="1" Grid.Column="1" Margin="12,0,0,0" ToolTip="Only a label, to help you remember who this is."/>
+                <TextBox x:Name="AdminLevel" Grid.Row="1" Grid.Column="2" Margin="12,0,0,0" Text="0"/>
+                <Button x:Name="AddAdminBtn" Grid.Row="1" Grid.Column="3" Content="Add" Style="{StaticResource Primary}" Margin="12,0,0,0"/>
+              </Grid>
+            </Border>
+            <TextBlock x:Name="AdminStatus" FontWeight="SemiBold" TextWrapping="Wrap" Margin="0,10,0,0"/>
+            <TextBlock Style="{StaticResource Note}" Margin="0,4,0,0"
+               Text="Level 0 can use every command. Higher numbers can use fewer, and 1000 is a normal player. To change someone's level, select them, edit it and choose Add. Works whether the server is running or stopped."/>
+          </StackPanel>
+          <DataGrid x:Name="AdminsGrid"><DataGrid.Columns>
+            <DataGridTextColumn Header="Name" Binding="{Binding Name}" Width="*"/>
+            <DataGridTextColumn Header="ID" Binding="{Binding Id}" Width="260"/>
+            <DataGridTextColumn Header="Level" Binding="{Binding Level}" Width="80"/>
+          </DataGrid.Columns></DataGrid>
+        </DockPanel>
       </TabItem>
 
       <TabItem Header="Map">

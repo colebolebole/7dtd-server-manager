@@ -45,6 +45,14 @@ try {
     Test-That 'lists players' (Wait-For { Get-ByName $win 'Mara, the Builder' })
     Test-That 'lists bans' (Wait-For { Get-ByName $win 'Griefer' })
 
+    Select-Tab 'Admins'
+    Test-That 'lists admins' (Wait-For { Get-ByName $win 'Steam_76561190000000001' })
+    Set-Text (Get-ById 'AdminId') 'https://steamcommunity.com/profiles/76561198000000005'
+    Set-Text (Get-ById 'AdminName') 'Nova'
+    Invoke-Element (Get-ById 'AddAdminBtn')
+    Test-That 'adds an admin while running' (Wait-For { (Get-ById 'AdminStatus').Current.Name -eq 'Nova is now an admin with level 0.' })
+    Test-That 'uses the server command for it' ((Get-Content "$srv\commands.txt") -contains 'admin add Steam_76561198000000005 0 "Nova"')
+
     Select-Tab 'Map'
     Test-That 'map loads' (Wait-For { (Get-ById 'MapSave').Current.IsEnabled } 30)
     Test-That 'picks the world the server uses' ((Get-ById 'MapWorld').GetCurrentPattern([Windows.Automation.SelectionPattern]::Pattern).Current.GetSelection()[0].Current.Name -eq 'Navezgane')
@@ -99,6 +107,15 @@ try {
     Invoke-Element (Get-ById 'StopBtn')
     Confirm-Dialog | Out-Null
     Test-That 'stops cleanly and stays stopped' ((Wait-For { !(Fake) } 20) -and (Wait-For { (State) -eq 'Stopped' }) -and !(Start-Sleep 3) -and !(Fake))
+    Select-Tab 'Admins'
+    $row = Wait-For { Get-ByName $win 'Steam_76561198000000005' }
+    $w = [Windows.Automation.TreeWalker]::ControlViewWalker; while ($row.Current.ControlType -ne [Windows.Automation.ControlType]::DataItem) { $row = $w.GetParent($row) }
+    $row.GetCurrentPattern([Windows.Automation.SelectionItemPattern]::Pattern).Select()
+    Invoke-Element (Get-ById 'RemoveAdminBtn')
+    Confirm-Dialog | Out-Null
+    Test-That 'removes an admin while stopped' (Wait-For { (Get-ById 'AdminStatus').Current.Name -eq 'Nova is no longer an admin.' })
+    $x = [IO.File]::ReadAllText("$srv\userdata\Saves\serveradmin.xml")
+    Test-That 'leaves the other admins and bans alone' ($x -notmatch 'Nova' -and $x -match 'Mara' -and $x -match 'Griefer')
     Test-That 'saved the world first' ((Get-Content "$srv\commands.txt" -Tail 6) -contains 'saveworld')
 }
 finally {

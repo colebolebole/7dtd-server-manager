@@ -8,7 +8,8 @@ A Windows app for running a 7 Days to Die dedicated server. It is a single small
 
 - **Overview:** start, stop and restart the server, see its status, and get warnings about common problems. Send messages, change the time of day or call an airdrop.
 - **Console:** follow the live log without the shader noise, and send commands.
-- **Players:** kick, ban and unban players, and add or remove admins.
+- **Players:** kick, ban and unban players.
+- **Admins:** add and remove admins by Steam ID or profile link, with the server running or stopped.
 - **Map:** see the whole world with roads, buildings, traders, players and land claims, follow players live, and save it as an image up to 12288 pixels wide.
 - **Worlds:** create worlds from a seed while the server keeps running, switch the server between them, and rename, export, import or delete them.
 - **Settings:** search and edit everything in `serverconfig.xml`. Your comments and layout are kept, and a copy is saved before each change.
@@ -19,6 +20,8 @@ A Windows app for running a 7 Days to Die dedicated server. It is a single small
 ![Map tab in Live mode](docs/map.png)
 
 ![Players tab](docs/players.png)
+
+![Admins tab](docs/admins.png)
 
 ## The map
 
@@ -74,7 +77,7 @@ powershell -ExecutionPolicy Bypass -File .\build.ps1
 
 ## Testing status
 
-The app was written for V3.5.0. Creating and switching worlds, starting, saving, stopping, and the commands behind the player list and Live map have been tested with the real server program. Kicking, banning and updating through Steam have only been tested with a stand-in, or not at all. Make a backup before you rely on it.
+The app was written for V3.5.0. Creating and switching worlds, adding and removing admins, starting, saving, stopping, and the commands behind the player list and Live map have been tested with the real server program. Kicking, banning and updating through Steam have only been tested with a stand-in, or not at all. Make a backup before you rely on it.
 
 To run the tests, point `-ConfigFrom` at a real server folder. It is only read from, to copy its config files.
 
@@ -103,6 +106,7 @@ powershell -ExecutionPolicy Bypass -File .\tests\ui-test.ps1 -Work $work
 | `src/MapTab.cs` | Map tab and Live mode |
 | `src/Worlds.cs` | Creating and managing worlds |
 | `src/WorldsTab.cs` | Worlds tab |
+| `src/AdminsTab.cs` | Admins tab |
 | `src/App.cs` | Window behavior and automation |
 | `src/MainWindow.xaml` | Window layout |
 | `tests/` | Stand-in server and tests |

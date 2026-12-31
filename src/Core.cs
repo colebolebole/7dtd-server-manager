@@ -372,6 +372,7 @@ namespace SevenDaysManager
         public string Id { get; set; }
         public string Name { get; set; }
         public string Detail { get; set; }
+        public string Level { get; set; }
 
         public static List<AccessEntry> Load(string path)
         {
@@ -380,13 +381,95 @@ namespace SevenDaysManager
             var d = new XmlDocument();
             using (var fs = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite)) d.Load(fs);
             foreach (XmlElement e in d.SelectNodes("//users/user"))
-                r.Add(new AccessEntry { Kind = "Admin", Id = Id0(e), Name = e.GetAttribute("name"), Detail = "Level " + e.GetAttribute("permission_level") });
+                r.Add(new AccessEntry { Kind = "Admin", Id = Id0(e), Name = e.GetAttribute("name"), Level = e.GetAttribute("permission_level") });
             foreach (XmlElement e in d.SelectNodes("//blacklist/blacklisted"))
                 r.Add(new AccessEntry { Kind = "Banned", Id = Id0(e), Name = e.GetAttribute("name"),
                     Detail = ("Until " + e.GetAttribute("unbandate") + "  " + e.GetAttribute("reason")).Trim() });
             return r;
         }
         static string Id0(XmlElement e) { return e.GetAttribute("platform") + "_" + e.GetAttribute("userid"); }
+    }
+
+    // Changes serveradmin.xml directly, for when the server is off.
+    public static class AdminList
+    {
+        const long SteamBase = 76561197960265728;
+
+        // Accepts a steamID64, a profile link, STEAM_0:1:234 or [U:1:469].
+        public static string SteamId(string s)
+        {
+            s = s.Trim();
+            Match m = Regex.Match(s, "^\\[?U:1:(\\d{1,10})\\]?$", RegexOptions.IgnoreCase);
+            if (m.Success) return (SteamBase + long.Parse(m.Groups[1].Value)).ToString();
+            m = Regex.Match(s, "^STEAM_[01]:([01]):(\\d{1,10})$", RegexOptions.IgnoreCase);
+            if (m.Success) return (SteamBase + long.Parse(m.Groups[2].Value) * 2 + long.Parse(m.Groups[1].Value)).ToString();
+            m = Regex.Match(s, "^(?:(?:https?://)?(?:www\\.)?steamcommunity\\.com/profiles/|Steam_)?(7656119\\d{10})/?$", RegexOptions.IgnoreCase);
+            if (m.Success) return m.Groups[1].Value;
+            if (Regex.IsMatch(s, "steamcommunity\\.com/id/", RegexOptions.IgnoreCase))
+                throw new UserError("That link uses a custom name, which does not contain the Steam ID. In Steam, open the player's Account details to find it, or use a site that looks it up.");
+            throw new UserError("That is not a Steam ID. It should be 17 digits starting with 7656119.");
+        }
+
+        public static void Backup(string file, string backupRoot)
+        {
+            if (!File.Exists(file)) return;
+            string d = System.IO.Path.Combine(backupRoot, "admins");
+            Directory.CreateDirectory(d);
+            File.Copy(file, System.IO.Path.Combine(d, DateTime.Now.ToString("yyyy-MM-dd_HH-mm-ss-fff", CultureInfo.InvariantCulture) + ".xml"), true);
+        }
+
+        static XmlDocument Open(string file)
+        {
+            // The game fills a new file with its default command permissions, so let it make that file itself.
+            if (!File.Exists(file)) throw new UserError("The server has not made its admin list yet. Start it once, then add admins.");
+            var d = new XmlDocument();
+            d.PreserveWhitespace = true;
+            try { d.Load(file); } catch (XmlException e) { throw new UserError("The admin list has a mistake in it, so it was not changed: " + e.Message); }
+            return d;
+        }
+        static XmlElement Find(XmlDocument d, string id)
+        {
+            return d.SelectNodes("/*/users/user").Cast<XmlElement>().FirstOrDefault(e =>
+                (e.GetAttribute("platform") + "_" + e.GetAttribute("userid")).Equals(id, StringComparison.OrdinalIgnoreCase));
+        }
+
+        // Adds an admin, or changes the level and name of one already there.
+        public static void Add(string file, string id, string name, int level)
+        {
+            XmlDocument d = Open(file);
+            XmlElement e = Find(d, id);
+            if (e == null)
+            {
+                var users = d.SelectSingleNode("/*/users") as XmlElement;
+                if (users == null) { users = d.CreateElement("users"); d.DocumentElement.PrependChild(users); d.DocumentElement.InsertBefore(d.CreateWhitespace("\r\n  "), users); }
+                e = d.CreateElement("user");
+                int at = id.IndexOf('_');
+                e.SetAttribute("platform", id.Substring(0, at)); e.SetAttribute("userid", id.Substring(at + 1));
+                XmlNode last = users.LastChild;
+                if (last != null && last.NodeType == XmlNodeType.Whitespace) users.RemoveChild(last);
+                users.AppendChild(d.CreateWhitespace("\r\n    ")); users.AppendChild(e); users.AppendChild(d.CreateWhitespace("\r\n  "));
+            }
+            if (name != "" || !e.HasAttribute("name")) e.SetAttribute("name", name);
+            e.SetAttribute("permission_level", level.ToString());
+            Save(d, file);
+        }
+
+        public static void Remove(string file, string id)
+        {
+            XmlDocument d = Open(file);
+            XmlElement e = Find(d, id);
+            if (e == null) return;
+            XmlNode before = e.PreviousSibling;
+            if (before != null && before.NodeType == XmlNodeType.Whitespace) e.ParentNode.RemoveChild(before);
+            e.ParentNode.RemoveChild(e);
+            Save(d, file);
+        }
+
+        static void Save(XmlDocument d, string file)
+        {
+            byte[] head = File.ReadAllBytes(file).Take(3).ToArray();
+            TextFile.Write(file, d.OuterXml, head.SequenceEqual(new byte[] { 0xEF, 0xBB, 0xBF }));
+        }
     }
 
     // ------------------------------------------------------------ mods

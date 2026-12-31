@@ -65,6 +65,26 @@ static class CoreTests
         Check("mods: refuses unsafe zip", Throws(() => s.InstallMod(evil)) && !File.Exists(Path.Combine(Path.GetDirectoryName(s.Dir), "escaped.txt")) && !File.Exists(Path.Combine(s.Dir, "escaped.txt")));
         Check("mods: leaves no temp folders", Directory.GetDirectories(s.Dir, "mod-install-*").Length == 0);
 
+        // admins
+        string af = Path.Combine(work, "serveradmin.xml"), me = "76561198000000005";
+        string original = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\r\n<!-- keep me -->\r\n<adminTools>\r\n  <users>\r\n    <!-- <user platform=\"Steam\" userid=\"76561198021925107\" name=\"Hint\" permission_level=\"0\" /> -->\r\n  </users>\r\n  <commands>\r\n    <permission cmd=\"dm\" permission_level=\"0\" />\r\n  </commands>\r\n</adminTools>";
+        File.WriteAllText(af, original);
+        Func<List<AccessEntry>> list = () => AccessEntry.Load(af).Where(x => x.Kind == "Admin").ToList();
+        Check("admins: examples in comments are not admins", list().Count == 0);
+        AdminList.Add(af, "Steam_" + me, "A \"B\" <c> & d", 0);
+        Check("admins: added with an awkward name", list().Single().Id == "Steam_" + me && list()[0].Name == "A \"B\" <c> & d" && list()[0].Level == "0");
+        AdminList.Add(af, "Steam_" + me, "", 5);
+        Check("admins: adding again changes the level only", list().Single().Level == "5" && list()[0].Name == "A \"B\" <c> & d");
+        AdminList.Add(af, "Steam_76561198000000006", "Two", 1);
+        AdminList.Remove(af, "Steam_76561198000000006");
+        AdminList.Remove(af, "Steam_" + me);
+        Check("admins: removing everyone gives back the original file", File.ReadAllText(af) == original);
+        Check("admins: missing file is left for the game to make", Throws(() => AdminList.Add(Path.Combine(work, "none.xml"), "Steam_" + me, "", 0)) && !File.Exists(Path.Combine(work, "none.xml")));
+        File.WriteAllText(af, "<adminTools><users>");
+        Check("admins: broken file is not touched", Throws(() => AdminList.Add(af, "Steam_" + me, "", 0)) && File.ReadAllText(af) == "<adminTools><users>");
+        Check("steam id: every usual form", new[] { me, " " + me + " ", "Steam_" + me, "https://steamcommunity.com/profiles/" + me + "/", "steamcommunity.com/profiles/" + me, "[U:1:39734277]", "STEAM_0:1:19867138" }.All(x => AdminList.SteamId(x) == me));
+        Check("steam id: anything else refused", new[] { "", "Mara", "7656119800000000", me + "1", "12345678901234567", "https://steamcommunity.com/id/mara", me + "\" 0", "https://evil.example/profiles/" + me }.All(x => Throws(() => AdminList.SteamId(x))));
+
         // network copy cannot control anything
         var remote = new GameServer(@"\\some-pc\server");
         Check("remote: control refused", remote.Remote && Throws(() => remote.RequireLocal()) && Throws(() => remote.UserDataDir(null)) && remote.FindProcess() == null);

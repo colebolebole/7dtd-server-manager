@@ -100,6 +100,25 @@ static class FakeServer
                 w("10. id=402, [type=EntityVulture, name=animalZombieVulture, id=402], pos=(-20.0, 90.0, 60.0), rot=(0.0, 0.0, 0.0), lifetime=float.Max, remote=False, dead=False, health=40\r\n");
                 w("Total of 10 in the game\r\n");
             }
+            else if (cmd.StartsWith("admin "))
+            {
+                string f = Path.Combine(dir, "userdata", "Saves", "serveradmin.xml");
+                string[] p = cmd.Split(new[] { ' ' }, 5);
+                var x = new System.Xml.XmlDocument();
+                x.Load(f);
+                string uid = p[2].Substring(p[2].IndexOf('_') + 1);
+                var old = x.SelectSingleNode("//users/user[@userid='" + uid + "']");
+                if (old != null) old.ParentNode.RemoveChild(old);
+                if (p[1] == "add")
+                {
+                    var e = x.CreateElement("user");
+                    e.SetAttribute("platform", "Steam"); e.SetAttribute("userid", uid);
+                    e.SetAttribute("name", p.Length > 4 ? p[4].Trim('"') : ""); e.SetAttribute("permission_level", p[3]);
+                    x.SelectSingleNode("//users").AppendChild(e);
+                }
+                x.Save(f);
+                w("done\r\n");
+            }
             else if (cmd == "gettime") w("Day 7, 14:32\r\n");
             else if (cmd == "saveworld") w("World saved\r\n");
             else if (cmd == "crash") Environment.Exit(3);

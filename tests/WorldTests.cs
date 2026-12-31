@@ -1,6 +1,7 @@
 // WorldTests.exe test <server folder> <work>                          checks world management with the fake server
 // WorldTests.exe real <server folder> <data folder> <seed> <size>     makes a world with the real game, then renames it and
 //                                                                     starts the real server on it
+// WorldTests.exe admins <server folder> <data folder>                checks adding admins with the real game
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
@@ -107,6 +108,54 @@ static class WorldTests
         Check("real: no second world was generated", Directory.GetDirectories(Path.Combine(ud, "GeneratedWorlds")).Length == 1);
     }
 
+    // Adds and removes admins on the real game, both by command and by editing its file.
+    static void Admins(string server, string ud)
+    {
+        var s = new GameServer(server);
+        string file = Path.Combine(ud, "Saves", "serveradmin.xml"), one = "Steam_76561198000000005", two = "Steam_76561198000000006";
+        Func<string, AccessEntry> get = id => AccessEntry.Load(file).FirstOrDefault(a => a.Kind == "Admin" && a.Id == id);
+        using (TelnetClient t = Boot(s))
+        {
+            Check("real admins: the game made its file", File.Exists(file));
+            t.Send("admin add " + one + " 0 \"Nova Test\"");
+            Check("real admins: command adds one", Wait(() => get(one) != null && get(one).Name == "Nova Test" && get(one).Level == "0", 10));
+            t.Send("admin add " + one + " 3 \"Nova Test\"");
+            Check("real admins: command changes the level", Wait(() => get(one).Level == "3", 10));
+            t.Send("admin remove " + one);
+            Check("real admins: command removes one", Wait(() => get(one) == null, 10));
+            t.Send("shutdown");
+            Wait(() => !Up(s), 60);
+        }
+        string before = File.ReadAllText(file);
+        AdminList.Add(file, two, "File Test", 0);
+        AdminList.Add(file, one, "", 7);
+        AdminList.Remove(file, one);
+        using (TelnetClient t = Boot(s))
+        {
+            var said = new List<string>();
+            t.Line += l => { lock (said) said.Add(l); };
+            t.Send("admin list");
+            bool heard = Wait(() => { lock (said) return said.Any(l => l.Contains("76561198000000006")); }, 10);
+            lock (said) foreach (string l in said.Where(l => !TelnetClient.IsLogLine(l)).Take(8)) Console.WriteLine("  said: " + l);
+            Check("real admins: the game accepts the edited file", heard && !said.Any(l => l.Contains("76561198000000005")));
+            t.Send("shutdown");
+            Wait(() => !Up(s), 60);
+        }
+        AdminList.Remove(file, two);
+        Check("real admins: undoing the edits restores the file", File.ReadAllText(file) == before);
+    }
+
+    static TelnetClient Boot(GameServer s)
+    {
+        string log = s.Start();
+        var info = new LogInfo();
+        long pos = 0;
+        if (!Wait(() => { if (File.Exists(log)) Logs.Scan(Logs.ReadFrom(log, ref pos, 1 << 26), info); return info.Ready; }, 150)) throw new Exception("server did not start: " + info.LastError);
+        var t = new TelnetClient();
+        t.Connect(int.Parse(s.Config.Get("TelnetPort")), s.Config.Get("TelnetPassword"));
+        return t;
+    }
+
     // The same commands the app uses, against the real game.
     static void Telnet(GameServer s)
     {
@@ -129,7 +178,7 @@ static class WorldTests
     [STAThread]
     static int Main(string[] a)
     {
-        if (a[0] == "real") Real(a[1], a[2], a[3], int.Parse(a[4])); else Test(a[1], a[2]);
+        if (a[0] == "real") Real(a[1], a[2], a[3], int.Parse(a[4])); else if (a[0] == "admins") Admins(a[1], a[2]); else Test(a[1], a[2]);
         Console.WriteLine(passed + " passed, " + failed + " failed");
         return failed == 0 ? 0 : 1;
     }

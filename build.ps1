@@ -7,6 +7,6 @@ $out = "$PSScriptRoot\ServerManager.exe"
     "/reference:$fw\WPF\PresentationFramework.dll" "/reference:$fw\WPF\PresentationCore.dll" "/reference:$fw\WPF\WindowsBase.dll" `
     "/reference:$fw\WPF\UIAutomationTypes.dll" /reference:System.Xaml.dll /reference:System.Xml.dll /reference:System.Windows.Forms.dll `
     /reference:System.IO.Compression.dll /reference:System.IO.Compression.FileSystem.dll `
-    "$PSScriptRoot\src\Core.cs" "$PSScriptRoot\src\Map.cs" "$PSScriptRoot\src\MapTab.cs" "$PSScriptRoot\src\Worlds.cs" "$PSScriptRoot\src\WorldsTab.cs" "$PSScriptRoot\src\App.cs"
+    "$PSScriptRoot\src\Core.cs" "$PSScriptRoot\src\Map.cs" "$PSScriptRoot\src\MapTab.cs" "$PSScriptRoot\src\Worlds.cs" "$PSScriptRoot\src\WorldsTab.cs" "$PSScriptRoot\src\AdminsTab.cs" "$PSScriptRoot\src\App.cs"
 if ($LASTEXITCODE -ne 0) { throw 'Build failed.' }
 "Built $out"
