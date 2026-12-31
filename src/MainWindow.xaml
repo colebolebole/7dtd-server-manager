@@ -1,0 +1,260 @@
+<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="7 Days to Die Server Manager" Width="1080" Height="720" MinWidth="860" MinHeight="560"
+        WindowStartupLocation="CenterScreen" FontFamily="Segoe UI" FontSize="14"
+        Background="#F4F3F0" Foreground="#24262B" UseLayoutRounding="True" TextOptions.TextFormattingMode="Display">
+  <Window.Resources>
+    <SolidColorBrush x:Key="Accent" Color="#A63A22"/>
+    <SolidColorBrush x:Key="Line" Color="#D9D6CF"/>
+    <SolidColorBrush x:Key="Muted" Color="#5F625F"/>
+    <Style TargetType="Button">
+      <Setter Property="Padding" Value="14,7"/>
+      <Setter Property="Margin" Value="0,0,8,0"/>
+      <Setter Property="Background" Value="White"/>
+      <Setter Property="Foreground" Value="#24262B"/>
+      <Setter Property="BorderBrush" Value="#BDB9B0"/>
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="Button">
+            <Border x:Name="b" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="1" CornerRadius="4">
+              <ContentPresenter Margin="{TemplateBinding Padding}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+            </Border>
+            <ControlTemplate.Triggers>
+              <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="b" Property="Opacity" Value="0.82"/></Trigger>
+              <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="b" Property="BorderBrush" Value="#1F5FA8"/><Setter TargetName="b" Property="BorderThickness" Value="2"/></Trigger>
+              <Trigger Property="IsEnabled" Value="False"><Setter TargetName="b" Property="Opacity" Value="0.4"/></Trigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+    <Style x:Key="Primary" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
+      <Setter Property="Background" Value="{StaticResource Accent}"/>
+      <Setter Property="BorderBrush" Value="{StaticResource Accent}"/>
+      <Setter Property="Foreground" Value="White"/>
+    </Style>
+    <Style TargetType="TextBox">
+      <Setter Property="Padding" Value="6,5"/>
+      <Setter Property="BorderBrush" Value="#BDB9B0"/>
+      <Setter Property="VerticalContentAlignment" Value="Center"/>
+    </Style>
+    <Style TargetType="ComboBox"><Setter Property="Padding" Value="8,6"/></Style>
+    <Style TargetType="CheckBox"><Setter Property="VerticalContentAlignment" Value="Center"/></Style>
+    <Style x:Key="H1" TargetType="TextBlock">
+      <Setter Property="FontSize" Value="22"/><Setter Property="FontWeight" Value="SemiBold"/><Setter Property="Margin" Value="0,0,0,14"/>
+    </Style>
+    <Style x:Key="H2" TargetType="TextBlock">
+      <Setter Property="FontSize" Value="15"/><Setter Property="FontWeight" Value="SemiBold"/><Setter Property="Margin" Value="0,18,0,8"/>
+    </Style>
+    <Style x:Key="Note" TargetType="TextBlock">
+      <Setter Property="Foreground" Value="{StaticResource Muted}"/><Setter Property="TextWrapping" Value="Wrap"/><Setter Property="FontSize" Value="13"/>
+    </Style>
+    <Style TargetType="DataGrid">
+      <Setter Property="AutoGenerateColumns" Value="False"/><Setter Property="IsReadOnly" Value="True"/>
+      <Setter Property="SelectionMode" Value="Single"/><Setter Property="HeadersVisibility" Value="Column"/>
+      <Setter Property="GridLinesVisibility" Value="Horizontal"/><Setter Property="HorizontalGridLinesBrush" Value="#E8E5DF"/>
+      <Setter Property="Background" Value="White"/><Setter Property="BorderBrush" Value="{StaticResource Line}"/>
+      <Setter Property="RowHeight" Value="32"/><Setter Property="CanUserResizeRows" Value="False"/>
+    </Style>
+    <Style TargetType="DataGridCell">
+      <Setter Property="Padding" Value="8,0"/><Setter Property="BorderThickness" Value="0"/>
+      <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="DataGridCell">
+        <Border Background="{TemplateBinding Background}" Padding="{TemplateBinding Padding}"><ContentPresenter VerticalAlignment="Center"/></Border>
+      </ControlTemplate></Setter.Value></Setter>
+      <Style.Triggers><Trigger Property="IsSelected" Value="True"><Setter Property="Background" Value="#F3DFD9"/><Setter Property="Foreground" Value="#24262B"/></Trigger></Style.Triggers>
+    </Style>
+    <Style TargetType="DataGridColumnHeader">
+      <Setter Property="Padding" Value="8,7"/><Setter Property="Background" Value="#ECE9E3"/><Setter Property="FontWeight" Value="SemiBold"/>
+      <Setter Property="BorderBrush" Value="{StaticResource Line}"/><Setter Property="BorderThickness" Value="0,0,0,1"/>
+    </Style>
+    <Style TargetType="TabItem">
+      <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="TabItem">
+        <Border x:Name="b" Padding="20,11" Background="Transparent" BorderThickness="4,0,0,0" BorderBrush="Transparent">
+          <ContentPresenter ContentSource="Header" TextElement.Foreground="#D9D8D4"/>
+        </Border>
+        <ControlTemplate.Triggers>
+          <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="b" Property="Background" Value="#363A41"/></Trigger>
+          <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="b" Property="Background" Value="#363A41"/></Trigger>
+          <Trigger Property="IsSelected" Value="True"><Setter TargetName="b" Property="Background" Value="#3E424A"/><Setter TargetName="b" Property="BorderBrush" Value="#E07A5F"/></Trigger>
+        </ControlTemplate.Triggers>
+      </ControlTemplate></Setter.Value></Setter>
+    </Style>
+  </Window.Resources>
+  <DockPanel>
+    <Border DockPanel.Dock="Top" Background="White" BorderBrush="{StaticResource Line}" BorderThickness="0,0,0,1" Padding="20,12">
+      <DockPanel>
+        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+          <Button x:Name="StartBtn" Content="Start" Style="{StaticResource Primary}"/>
+          <Button x:Name="RestartBtn" Content="Restart"/>
+          <Button x:Name="StopBtn" Content="Stop" Margin="0"/>
+        </StackPanel>
+        <Ellipse x:Name="Dot" Width="12" Height="12" Fill="#8A8D88" VerticalAlignment="Center" Margin="0,0,12,0"/>
+        <StackPanel VerticalAlignment="Center">
+          <TextBlock x:Name="StateText" Text="Checking" FontSize="17" FontWeight="SemiBold"/>
+          <TextBlock x:Name="SubText" Style="{StaticResource Note}" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis"/>
+        </StackPanel>
+      </DockPanel>
+    </Border>
+    <Border x:Name="Banner" DockPanel.Dock="Top" Background="#FBF0D3" BorderBrush="#E3CC8B" BorderThickness="0,0,0,1" Padding="20,9" Visibility="Collapsed">
+      <TextBlock x:Name="BannerText" TextWrapping="Wrap"/>
+    </Border>
+    <TabControl x:Name="Tabs" TabStripPlacement="Left" BorderThickness="0" Background="#F4F3F0" Padding="0">
+      <TabControl.Template><ControlTemplate TargetType="TabControl">
+        <DockPanel>
+          <Border DockPanel.Dock="Left" Width="170" Background="#2B2E34" Padding="0,12"><StackPanel IsItemsHost="True"/></Border>
+          <Border Padding="24,20"><ContentPresenter x:Name="PART_SelectedContentHost" ContentSource="SelectedContent"/></Border>
+        </DockPanel>
+      </ControlTemplate></TabControl.Template>
+
+      <TabItem Header="Overview">
+        <ScrollViewer VerticalScrollBarVisibility="Auto"><StackPanel Margin="0,0,12,0">
+          <TextBlock Text="Overview" Style="{StaticResource H1}"/>
+          <StackPanel x:Name="Issues"/>
+          <Border Background="White" BorderBrush="{StaticResource Line}" BorderThickness="1" CornerRadius="4" Padding="16,6">
+            <Grid x:Name="Facts"><Grid.ColumnDefinitions><ColumnDefinition Width="160"/><ColumnDefinition/></Grid.ColumnDefinitions></Grid>
+          </Border>
+          <TextBlock Text="In-game actions" Style="{StaticResource H2}"/>
+          <DockPanel>
+            <Button x:Name="SayBtn" DockPanel.Dock="Right" Content="Send message" Margin="8,0,0,0"/>
+            <TextBox x:Name="SayBox" ToolTip="Message to everyone on the server"/>
+          </DockPanel>
+          <WrapPanel Margin="0,10,0,0">
+            <Button x:Name="SaveWorldBtn" Content="Save world"/>
+            <Button x:Name="DayBtn" Content="Skip to day"/>
+            <Button x:Name="NightBtn" Content="Skip to night"/>
+            <Button x:Name="AirdropBtn" Content="Send airdrop"/>
+          </WrapPanel>
+          <TextBlock Text="Epic sign-in and anti-cheat" Style="{StaticResource H2}"/>
+          <TextBlock x:Name="EpicText" Style="{StaticResource Note}" Margin="0,0,0,8"/>
+          <Button x:Name="EpicBtn" HorizontalAlignment="Left"/>
+          <TextBlock Text="Recent activity" Style="{StaticResource H2}"/>
+          <TextBlock x:Name="ActivityText" Style="{StaticResource Note}" Text="Nothing yet."/>
+        </StackPanel></ScrollViewer>
+      </TabItem>
+
+      <TabItem Header="Console">
+        <DockPanel>
+          <TextBlock DockPanel.Dock="Top" Text="Console" Style="{StaticResource H1}"/>
+          <DockPanel DockPanel.Dock="Bottom" Margin="0,10,0,0">
+            <Button x:Name="OpenLogBtn" DockPanel.Dock="Right" Content="Open full log" Margin="8,0,0,0"/>
+            <Button x:Name="SendBtn" DockPanel.Dock="Right" Content="Send" Style="{StaticResource Primary}" Margin="8,0,0,0"/>
+            <TextBox x:Name="CommandBox" FontFamily="Consolas" ToolTip="Type help for a list of commands. Up and Down recall earlier ones."/>
+          </DockPanel>
+          <TextBox x:Name="ConsoleBox" IsReadOnly="True" FontFamily="Consolas" FontSize="12.5" Background="#1F2125" Foreground="#E4E3DF"
+                   BorderThickness="0" Padding="10" VerticalContentAlignment="Top" TextWrapping="NoWrap"
+                   VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto" IsUndoEnabled="False"/>
+        </DockPanel>
+      </TabItem>
+
+      <TabItem Header="Players">
+        <Grid><Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+          <TextBlock x:Name="PlayersTitle" Text="Players online" Style="{StaticResource H1}"/>
+          <DataGrid x:Name="PlayersGrid" Grid.Row="1"><DataGrid.Columns>
+            <DataGridTextColumn Header="Name" Binding="{Binding Name}" Width="*"/>
+            <DataGridTextColumn Header="Level" Binding="{Binding Level}" Width="70"/>
+            <DataGridTextColumn Header="Ping" Binding="{Binding Ping}" Width="70"/>
+            <DataGridTextColumn Header="Deaths" Binding="{Binding Deaths}" Width="75"/>
+            <DataGridTextColumn Header="Zombie kills" Binding="{Binding Zombies}" Width="105"/>
+            <DataGridTextColumn Header="ID" Binding="{Binding PlatformId}" Width="200"/>
+          </DataGrid.Columns></DataGrid>
+          <WrapPanel Grid.Row="2" Margin="0,10,0,0">
+            <Button x:Name="KickBtn" Content="Kick"/><Button x:Name="BanBtn" Content="Ban"/>
+            <Button x:Name="AdminBtn" Content="Make admin"/><Button x:Name="RefreshPlayersBtn" Content="Refresh"/>
+          </WrapPanel>
+          <TextBlock Grid.Row="3" Text="Admins and bans" Style="{StaticResource H2}"/>
+          <DataGrid x:Name="AccessGrid" Grid.Row="4"><DataGrid.Columns>
+            <DataGridTextColumn Header="Type" Binding="{Binding Kind}" Width="90"/>
+            <DataGridTextColumn Header="Name" Binding="{Binding Name}" Width="*"/>
+            <DataGridTextColumn Header="ID" Binding="{Binding Id}" Width="220"/>
+            <DataGridTextColumn Header="Detail" Binding="{Binding Detail}" Width="*"/>
+          </DataGrid.Columns></DataGrid>
+          <WrapPanel Grid.Row="5" Margin="0,10,0,0">
+            <Button x:Name="AddAdminBtn" Content="Add admin by Steam ID"/><Button x:Name="RemoveAccessBtn" Content="Remove selected"/>
+          </WrapPanel>
+        </Grid>
+      </TabItem>
+
+      <TabItem Header="Settings">
+        <DockPanel>
+          <DockPanel DockPanel.Dock="Top" Margin="0,0,0,12">
+            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+              <Button x:Name="ReloadCfgBtn" Content="Discard changes"/>
+              <Button x:Name="SaveCfgBtn" Content="Save" Style="{StaticResource Primary}" Margin="0"/>
+            </StackPanel>
+            <TextBlock Text="Settings" Style="{StaticResource H1}" Margin="0,0,20,0" VerticalAlignment="Center"/>
+            <TextBlock Text="Find" VerticalAlignment="Center" Margin="0,0,8,0"/>
+            <TextBox x:Name="CfgSearch" Width="220" HorizontalAlignment="Left"/>
+          </DockPanel>
+          <TextBlock x:Name="CfgStatus" DockPanel.Dock="Top" Style="{StaticResource Note}" Margin="0,0,0,8"/>
+          <Border Background="White" BorderBrush="{StaticResource Line}" BorderThickness="1" CornerRadius="4">
+            <ScrollViewer VerticalScrollBarVisibility="Auto"><StackPanel x:Name="CfgPanel" Margin="18,4,18,18"/></ScrollViewer>
+          </Border>
+        </DockPanel>
+      </TabItem>
+
+      <TabItem Header="Mods">
+        <DockPanel>
+          <TextBlock DockPanel.Dock="Top" Text="Mods" Style="{StaticResource H1}"/>
+          <TextBlock DockPanel.Dock="Bottom" Style="{StaticResource Note}" Margin="0,10,0,0"
+             Text="Stop the server to change mods. Turning a mod off moves it to the Mods_Disabled folder. Mods run code on this PC, so only install ones you trust."/>
+          <WrapPanel DockPanel.Dock="Bottom" Margin="0,10,0,0">
+            <Button x:Name="ToggleModBtn" Content="Turn on or off"/><Button x:Name="InstallModBtn" Content="Install from zip"/>
+            <Button x:Name="OpenModsBtn" Content="Open folder"/><Button x:Name="RefreshModsBtn" Content="Refresh"/>
+          </WrapPanel>
+          <DataGrid x:Name="ModsGrid"><DataGrid.Columns>
+            <DataGridTextColumn Header="State" Binding="{Binding State}" Width="60"/>
+            <DataGridTextColumn Header="Mod" Binding="{Binding Title}" Width="210"/>
+            <DataGridTextColumn Header="Version" Binding="{Binding Version}" Width="80"/>
+            <DataGridTextColumn Header="Author" Binding="{Binding Author}" Width="140"/>
+            <DataGridTextColumn Header="Description" Binding="{Binding Description}" Width="*"/>
+          </DataGrid.Columns></DataGrid>
+        </DockPanel>
+      </TabItem>
+
+      <TabItem Header="Backups">
+        <DockPanel>
+          <TextBlock DockPanel.Dock="Top" Text="Backups" Style="{StaticResource H1}"/>
+          <StackPanel DockPanel.Dock="Bottom">
+            <WrapPanel Margin="0,10,0,0">
+              <Button x:Name="BackupBtn" Content="Back up now" Style="{StaticResource Primary}"/>
+              <Button x:Name="RestoreBtn" Content="Restore selected"/><Button x:Name="OpenBackupsBtn" Content="Open folder"/>
+              <Button x:Name="BackupDirBtn" Content="Change folder"/>
+            </WrapPanel>
+            <TextBlock x:Name="BackupNote" Style="{StaticResource Note}" Margin="0,10,0,0"/>
+            <TextBlock Text="Game updates" Style="{StaticResource H2}"/>
+            <TextBlock Style="{StaticResource Note}" Margin="0,0,0,8"
+               Text="Steam downloads any update and repairs damaged files. It can reset your settings, so this app saves a copy first. When Steam finishes, put them back."/>
+            <WrapPanel><Button x:Name="UpdateBtn" Content="Update with Steam"/><Button x:Name="PutBackBtn" Content="Put my settings back"/></WrapPanel>
+          </StackPanel>
+          <DataGrid x:Name="BackupsGrid"><DataGrid.Columns>
+            <DataGridTextColumn Header="Made" Binding="{Binding When, StringFormat=yyyy-MM-dd HH:mm}" Width="150"/>
+            <DataGridTextColumn Header="Type" Binding="{Binding Kind}" Width="100"/>
+            <DataGridTextColumn Header="Size" Binding="{Binding Size}" Width="100"/>
+            <DataGridTextColumn Header="File" Binding="{Binding Name}" Width="*"/>
+          </DataGrid.Columns></DataGrid>
+        </DockPanel>
+      </TabItem>
+
+      <TabItem Header="Automation">
+        <StackPanel>
+          <TextBlock Text="Automation" Style="{StaticResource H1}"/>
+          <TextBlock Style="{StaticResource Note}" Margin="0,0,0,16" Text="These run only while this app is open on the server PC. Minimizing it is fine."/>
+          <CheckBox x:Name="AutoRestartChk" Content="Restart the server if it crashes (stops after 3 crashes in 30 minutes)" Margin="0,0,0,16"/>
+          <StackPanel Orientation="Horizontal" Margin="0,0,0,16">
+            <CheckBox x:Name="DailyChk" Content="Restart every day at" Margin="0,0,8,0"/>
+            <TextBox x:Name="DailyTime" Width="70" Text="04:00"/>
+            <TextBlock Text="(24-hour time; players are warned 5 minutes and 1 minute before)" Style="{StaticResource Note}" VerticalAlignment="Center" Margin="10,0,0,0"/>
+          </StackPanel>
+          <StackPanel Orientation="Horizontal" Margin="0,0,0,18">
+            <CheckBox x:Name="AutoBackupChk" Content="Back up every" Margin="0,0,8,0"/>
+            <TextBox x:Name="BackupHours" Width="50" Text="6"/>
+            <TextBlock Text="hours while the server runs, keeping the newest" VerticalAlignment="Center" Margin="8,0"/>
+            <TextBox x:Name="BackupKeep" Width="50" Text="10"/>
+          </StackPanel>
+          <Button x:Name="SaveAutoBtn" Content="Save" Style="{StaticResource Primary}" HorizontalAlignment="Left"/>
+          <TextBlock x:Name="AutoStatus" Style="{StaticResource Note}" Margin="0,10,0,0"/>
+        </StackPanel>
+      </TabItem>
+    </TabControl>
+  </DockPanel>
+</Window>

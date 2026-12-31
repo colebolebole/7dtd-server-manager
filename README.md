@@ -1,0 +1,76 @@
+# 7 Days to Die Server Manager
+
+A Windows app for running a 7 Days to Die dedicated server. It is a single small `.exe` that works with the .NET Framework already in Windows 10 and 11.
+
+![Overview tab](docs/overview.png)
+
+## Features
+
+- **Overview:** start, stop and restart the server, see its status, and get warnings about common problems. Send messages, change the time of day or call an airdrop.
+- **Console:** follow the live log without the shader noise, and send commands.
+- **Players:** kick, ban and unban players, and add or remove admins.
+- **Settings:** search and edit everything in `serverconfig.xml`. Your comments and layout are kept, and a copy is saved before each change.
+- **Mods:** turn mods on or off, or install them from a zip.
+- **Backups:** back up and restore saved games, and update the server through Steam without losing your settings.
+- **Automation:** restart after a crash, restart daily with a warning to players, and back up on a schedule.
+
+![Players tab](docs/players.png)
+
+## Install
+
+1. Download or clone this repository.
+2. Build the app from the repository folder. This uses the C# compiler that comes with Windows:
+
+   ```powershell
+   powershell -ExecutionPolicy Bypass -File .\build.ps1
+   ```
+
+3. Make a folder named `ServerManager` inside your server's folder and copy `ServerManager.exe` into it.
+4. Run it on the PC that hosts the server.
+
+The app looks for the server in the folder above its own. If it can't find one, it asks you to pick `7DaysToDieServer.exe`.
+
+## Good to know
+
+- Automation runs only while the app is open. Closing the app does not stop the server.
+- You can open the app from another PC through a network share, but only to read logs and change settings.
+- Leave `TelnetEnabled` on. The app uses it to send commands, and only connects from the same PC. It does not need a Telnet password.
+- Backups cover every saved game in the server's data folder. If you also play on that PC under the same Windows account, that includes your single-player games.
+- Restoring a backup keeps the games it replaces in a renamed folder.
+
+### If Epic refuses the server
+
+The server can close at startup with `NoLoginTicket` or `Failed creating DeviceId` in its log when Epic Online Services refuses its sign-in. **Run without Epic** on the Overview tab gets around this.
+
+It also turns off Easy Anti-Cheat and limits the server to Steam players. Set a server password first, and switch Epic back on when it works again.
+
+## Testing status
+
+The app was written for V3.5.0. Its automated tests use a stand-in server, and starting, stopping and player commands have not yet been confirmed on a real one. Make a backup before you rely on it.
+
+To run the tests, point `-ConfigFrom` at a real server folder. It is only read from, to copy its config files.
+
+```powershell
+$work = "$env:TEMP\7dtd-manager-test"
+powershell -ExecutionPolicy Bypass -File .\tests\setup-fake.ps1 -Work $work -ConfigFrom "C:\path\to\server"
+& "$work\CoreTests.exe" "$work\server" $work
+```
+
+The window test opens the app and clicks through it. Use a new `-Work` folder and run `setup-fake.ps1` again first:
+
+```powershell
+$work = "$env:TEMP\7dtd-manager-uitest"
+powershell -ExecutionPolicy Bypass -File .\tests\setup-fake.ps1 -Work $work -ConfigFrom "C:\path\to\server"
+powershell -ExecutionPolicy Bypass -File .\tests\ui-test.ps1 -Work $work
+```
+
+## Code layout
+
+| Path | Contents |
+|---|---|
+| `src/Core.cs` | Server control, config, mods and backups |
+| `src/App.cs` | Window behavior and automation |
+| `src/MainWindow.xaml` | Window layout |
+| `tests/` | Stand-in server and tests |
+
+This is an unofficial tool, not affiliated with The Fun Pimps.
