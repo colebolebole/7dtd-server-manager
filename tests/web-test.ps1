@@ -52,6 +52,20 @@ try {
     Send-Web '/api/map/edit' @{ action = 'place'; world = 'Navezgane'; key = $tower.key; hidden = $true } | Out-Null
     $mine = Get-Web '/api/map/info'; $theirs = Invoke-RestMethod "$url/api/map/info"
     Test-That 'private markers and hidden places are kept from visitors' (@($mine.markers).Count -eq 2 -and @($theirs.markers).Count -eq 1 -and $theirs.markers[0].name -eq 'Meeting point' -and @($mine.places).Count -eq 2 -and @($theirs.places).Count -eq 1)
+    Send-Web '/api/users' @{ action = 'add'; name = 'Mod'; password = 'test password'; role = 1 } | Out-Null
+    Send-Web '/api/users' @{ action = 'add'; name = 'Manny'; password = 'test password'; role = 2 } | Out-Null
+    $boss = $session; $before = (Get-Web '/api/map/info').markers
+    foreach ($name in 'Mod', 'Manny') {
+        $session = New-Object Microsoft.PowerShell.Commands.WebRequestSession
+        Send-Web '/api/login' @{ name = $name; password = 'test password' } | Out-Null
+        $i = Get-Web '/api/map/info'
+        Test-That "$name cannot add, change or delete markers" ($i.edit -and !$i.mark -and
+            (Get-Status { Send-Web '/api/map/edit' @{ action = 'marker'; world = 'Navezgane'; name = 'Nope'; icon = 'pin'; u = 50; v = 50 } }) -eq 403 -and
+            (Get-Status { Send-Web '/api/map/edit' @{ action = 'marker'; world = 'Navezgane'; id = $before[0].id; name = 'Nope'; icon = 'pin'; u = 50; v = 50 } }) -eq 403 -and
+            (Get-Status { Send-Web '/api/map/edit' @{ action = 'deleteMarker'; world = 'Navezgane'; id = $before[0].id } }) -eq 403)
+    }
+    $session = $boss; $after = Get-Web '/api/map/info'
+    Test-That 'Admins can, and the markers are untouched' ($after.mark -and ($after.markers | ConvertTo-Json) -eq ($before | ConvertTo-Json))
     Test-That 'setup code goes away in the app' (Wait-For { !(Get-ById 'WebCode') -or (Get-ById 'WebCode').Current.IsOffscreen })
     (Get-ById 'WebOn').GetCurrentPattern([Windows.Automation.TogglePattern]::Pattern).Toggle()
     Invoke-Element (Get-ById 'SaveWebBtn')

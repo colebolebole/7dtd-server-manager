@@ -282,9 +282,9 @@ async function usersPage(main) {
   main.append(list, buttons(el('button', { className: 'primary', onclick: () => ask('Add a user', 'Tell them the password yourself. They can change it on their Account page.', [
     { name: 'name', label: 'User name' }, { name: 'password', label: 'Password (at least 8 characters)', type: 'password', auto: 'new-password' }, { name: 'role', label: 'Role', options: ROLES, value: '1' }], 'Add user', v => call({ action: 'add', name: v.name, password: v.password, role: +v.role })).then(fill) }, 'Add user')),
     el('h2', {}, 'What each role can do'), el('dl', { className: 'facts' },
-      el('dt', {}, 'Moderator'), el('dd', {}, 'See the status and players, kick and ban, send messages, save the world, and edit the map.'),
+      el('dt', {}, 'Moderator'), el('dd', {}, 'See the status and players, kick and ban, send messages, save the world, and rename, re-icon or hide places on the map.'),
       el('dt', {}, 'Manager'), el('dd', {}, 'Everything a Moderator can, plus start and stop the server, the console, in-game admins, settings, mods and backups.'),
-      el('dt', {}, 'Admin'), el('dd', {}, 'Everything, including installing mods and adding and removing users.')));
+      el('dt', {}, 'Admin'), el('dd', {}, 'Everything, including adding, changing and deleting map markers, installing mods, and adding and removing users.')));
   await fill();
 }
 

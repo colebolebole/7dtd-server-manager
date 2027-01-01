@@ -48,13 +48,13 @@ The first account is an Admin. Admins can add more people on the **Users** page:
 
 | Role | Can do |
 |---|---|
-| Moderator | See the status and players, kick and ban, send messages, save the world, edit the map |
+| Moderator | See the status and players, kick and ban, send messages, save the world, rename, re-icon or hide places on the map |
 | Manager | Also start and stop the server, and use the console, in-game admins, settings, mods and backups |
-| Admin | Also install mods, and add, change and remove users |
+| Admin | Also add, change and delete map markers, install mods, and add, change and remove users |
 
 If nobody can sign in any more, **Remove all accounts** on the Web tab starts over with a new setup code.
 
-**The map page** is at `/map`. You choose whether it needs signing in, is open to your network, or is open to everyone. Visitors cannot edit it, and do not see players, claims or vehicles unless you allow it.
+**The map page** is at `/map`. You choose whether it needs signing in, is open to your network, or is open to everyone. Visitors cannot edit it, and do not see players, claims or vehicles unless you allow it. Each browser remembers the layers chosen on the map.
 
 The connection is not encrypted, so signing in only works from your own network or a VPN such as Tailscale. If you forward the port on your router, people outside get only the map, and only when it is open to everyone.
 

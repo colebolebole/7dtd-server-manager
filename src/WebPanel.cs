@@ -234,7 +234,7 @@ namespace SevenDaysManager
                 case "POST /api/logout":
                     accounts.SignOut(token);
                     return new WebReply { Body = new byte[] { 123, 125 }, Cookie = CookieName + "=; Path=/; HttpOnly; SameSite=Strict; Max-Age=0" };
-                case "/api/map/info": if (!mapOpen) Need(user, Role.Moderator); return MapInfo(user != null);
+                case "/api/map/info": if (!mapOpen) Need(user, Role.Moderator); return MapInfo(user);
                 case "/api/map/live": if (!mapOpen) Need(user, Role.Moderator); return MapLive(user != null);
                 case "/map.jpg": if (!mapOpen) Need(user, Role.Moderator); return MapPicture(c.Arg("v"));
             }
@@ -481,8 +481,9 @@ namespace SevenDaysManager
             return new WebReply { Type = "image/jpeg", Body = d.Jpeg, Keep = true };
         }
 
-        WebReply MapInfo(bool signedIn)
+        WebReply MapInfo(WebUser user)
         {
+            bool signedIn = user != null;
             WebMapData d = LoadedMap();
             if (d == null) return WebReply.Json(new { loading = true });
             MapEdits e = edits.Get(d.Map.Name);
@@ -509,7 +510,7 @@ namespace SevenDaysManager
             {
                 world = d.Map.Name, size = d.Map.Size, picture = d.Version, edits = e.Version.ToString(), places,
                 markers = e.Markers.Where(m => signedIn || !m.Private).Select(m => { Point q = d.Map.ToMap(m.X, m.Z); return new { id = m.Id, name = m.Name, icon = m.Icon, color = m.Color, note = m.Note, secret = m.Private, u = q.X, v = q.Y }; }),
-                icons = MapIcons.All, colors = MapIcons.Colors, people = signedIn || webPeople, edit = signedIn
+                icons = MapIcons.All, colors = MapIcons.Colors, people = signedIn || webPeople, edit = signedIn, mark = signedIn && user.Role >= Role.Admin
             });
         }
 
@@ -546,6 +547,8 @@ namespace SevenDaysManager
             WebMapData d = LoadedMap();
             if (d == null || d.Map.Name != c["world"]) throw new UserError("The server has changed to another world. Reload the page.");
             string world = d.Map.Name;
+            // Only Admins may add, change, move or delete markers.
+            if (c["action"] == "marker" || c["action"] == "deleteMarker") Need(user, Role.Admin);
             switch (c["action"])
             {
                 case "marker":

@@ -59,6 +59,16 @@ function makeMap(host, extra, ready) {
   let scale = 0.1, left = 0, top = 0, fitted = true;       // pixels per block, and the map position of the corner
   let pick = null, chosen = null, queued = false;
   const on = { markers: true, traders: true, buildings: true, grid: false, players: true, offline: false, claims: true, t0: true, t1: false, t2: true, t3: true, names: 'notable' };
+  // The choices in the menu are kept in this browser, and shared by the panel and the page with only the map.
+  const NAMES = [['none', 'None'], ['traders', 'Traders'], ['notable', 'Tier 3 and up'], ['all', 'All that fit']];
+  try {
+    const old = JSON.parse(localStorage.getItem('map-layers')) || {};
+    for (const k in on) if (k === 'names' ? NAMES.some(n => n[0] === old[k]) : typeof old[k] === 'boolean') on[k] = old[k];
+  } catch (e) { /* Nothing kept, or the browser does not allow it. */ }
+  function choose(key, value) {
+    on[key] = value; draw();
+    try { localStorage.setItem('map-layers', JSON.stringify(on)); } catch (e) { /* Still works until the page closes. */ }
+  }
 
   const canvas = el('canvas', { tabIndex: 0, role: 'img', ariaLabel: 'World map. Arrow keys move it, plus and minus zoom.' });
   const ctx = canvas.getContext('2d');
@@ -90,7 +100,7 @@ function makeMap(host, extra, ready) {
       shapes = Object.fromEntries(i.icons.map(x => [x[0], new Path2D(x[2])]));
       for (const p of i.places) { p.x = p.u + p.w / 2; p.y = p.v + p.h / 2; }
       for (const m of i.markers) { m.x = m.u; m.y = m.v; m.marker = true; }
-      title.textContent = i.world; add.hidden = !i.edit; status.hidden = true;
+      title.textContent = i.world; add.hidden = !i.mark; status.hidden = true;
       drawLayers(); if (fitted) fit(); draw();
       if (ready) ready(i.world);
       poll();
@@ -111,9 +121,9 @@ function makeMap(host, extra, ready) {
   }
 
   function drawLayers() {
-    const check = (key, text) => el('label', {}, el('input', { type: 'checkbox', checked: on[key], onchange: e => { on[key] = e.target.checked; draw(); } }), text);
-    const names = el('select', { id: 'map-names', onchange: e => { on.names = e.target.value; draw(); } },
-      [['none', 'None'], ['traders', 'Traders'], ['notable', 'Tier 3 and up'], ['all', 'All that fit']].map(o => el('option', { value: o[0] }, o[1])));
+    const check = (key, text) => el('label', {}, el('input', { type: 'checkbox', checked: on[key], onchange: e => choose(key, e.target.checked) }), text);
+    const names = el('select', { id: 'map-names', onchange: e => choose('names', e.target.value) },
+      NAMES.map(o => el('option', { value: o[0] }, o[1])));
     names.value = on.names;
     layers.replaceChildren(el('label', { htmlFor: 'map-names' }, 'Place names'), names, check('markers', 'Markers'), check('traders', 'Traders'), check('buildings', 'Buildings'), check('grid', 'Coordinate grid'),
       ...(info.people ? [check('players', 'Players online'), check('offline', 'Players offline'), check('claims', 'Claims and bedrolls'), ...THINGS.map((t, i) => check('t' + i, t[0]))] : []));
@@ -185,7 +195,7 @@ function makeMap(host, extra, ready) {
   };
   canvas.onpointercancel = e => fingers.delete(e.pointerId);
   canvas.addEventListener('wheel', e => { e.preventDefault(); const r = canvas.getBoundingClientRect(); zoom(Math.exp(-Math.max(-100, Math.min(100, e.deltaY)) * 0.0025), e.clientX - r.left, e.clientY - r.top); }, { passive: false });
-  canvas.oncontextmenu = e => { e.preventDefault(); if (!info || fingers.size > 1) return; fingers.clear(); const p = toMap(e), t = at(p); if (t) show(t); else if (info.edit) newMarker(p); };
+  canvas.oncontextmenu = e => { e.preventDefault(); if (!info || fingers.size > 1) return; fingers.clear(); const p = toMap(e), t = at(p); if (t) show(t); else if (info.mark) newMarker(p); };
   canvas.onkeydown = e => {
     const k = { ArrowLeft: [60, 0], ArrowRight: [-60, 0], ArrowUp: [0, 60], ArrowDown: [0, -60] }[e.key];
     if (k) pan(...k); else if (e.key === '+' || e.key === '=') zoom(1.25); else if (e.key === '-') zoom(0.8);
@@ -216,14 +226,14 @@ function makeMap(host, extra, ready) {
   function hide() { card.hidden = true; chosen = null; draw(); }
   function show(t) {
     chosen = t;
-    card.replaceChildren(el('h3', {}, t.name), el('p', { className: 'muted' }, [t.marker ? 'Marker' : t.trader ? 'Trader' : t.tier ? 'Tier ' + t.tier : 'Building', t.secret ? 'private' : '', coordinates(t)].filter(Boolean).join(', ')),
+    card.replaceChildren(...[el('h3', {}, t.name), el('p', { className: 'muted' }, [t.marker ? 'Marker' : t.trader ? 'Trader' : t.tier ? 'Tier ' + t.tier : 'Building', t.secret ? 'private' : '', coordinates(t)].filter(Boolean).join(', ')),
       t.note ? el('p', {}, t.note) : null, t.original && t.original !== t.name ? el('p', { className: 'muted' }, 'Originally ' + t.original) : null,
-      el('div', { className: 'row' }, info.edit ? [el('button', { className: 'primary', onclick: () => edit(t) }, t.marker ? 'Edit' : 'Change name or icon'),
+      el('div', { className: 'row' }, (t.marker ? info.mark : info.edit) ? [el('button', { className: 'primary', onclick: () => edit(t) }, t.marker ? 'Edit' : 'Change name or icon'),
         t.marker ? el('button', { onclick: () => { hide(); setPick(p => run(() => saveMarker(t, { x: p.x, y: p.y })), 'Choose the new spot for ' + t.name); } }, 'Move') : null,
         t.marker ? el('button', { onclick: async () => { if (await ask('Delete ' + t.name + '?', '', [], 'Delete')) run(() => api('/api/map/edit', { action: 'deleteMarker', world: info.world, id: t.id })); } }, 'Delete') : null,
         !t.marker ? el('button', { onclick: () => run(() => savePlace(t, { hidden: true })) }, 'Hide') : null,
         !t.marker && t.original ? el('button', { onclick: () => run(() => savePlace(t, { name: '', icon: '', color: '', note: '' })) }, 'Undo changes') : null] : null,
-        el('button', { onclick: hide }, 'Close')));
+        el('button', { onclick: hide }, 'Close'))].filter(Boolean));
     card.hidden = false; draw();
   }
   async function run(f) { try { await f(); hide(); await load(); say('Saved'); } catch (e) { say(e.message, true); } }
