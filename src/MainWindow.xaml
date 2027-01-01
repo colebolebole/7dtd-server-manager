@@ -206,13 +206,14 @@
         <DockPanel>
           <DockPanel DockPanel.Dock="Top" Margin="0,0,0,10">
             <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+              <Button x:Name="MapAdd" Content="Add marker" ToolTip="You can also right-click the map to add a marker, or to rename, re-icon or hide a place."/>
               <Button x:Name="MapOut" Content="Zoom out"/><Button x:Name="MapIn" Content="Zoom in"/><Button x:Name="MapFit" Content="Whole map" Margin="0"/>
             </StackPanel>
             <TextBlock Text="Map" Style="{StaticResource H1}" Margin="0,0,20,0" VerticalAlignment="Center"/>
             <ComboBox x:Name="MapWorld" Width="200" HorizontalAlignment="Left" VerticalAlignment="Center" AutomationProperties.Name="World"/>
           </DockPanel>
           <TextBlock x:Name="MapCursor" DockPanel.Dock="Bottom" Style="{StaticResource Note}" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" Margin="0,8,0,0"
-                     Text="Drag to move, scroll to zoom. Shows the world as it was generated, not what players have built."/>
+                     Text="Drag to move, scroll to zoom, right-click to edit. Shows the world as it was generated, not what players have built."/>
           <ScrollViewer DockPanel.Dock="Right" Width="212" VerticalScrollBarVisibility="Auto" Margin="14,0,0,0">
             <StackPanel Margin="0,0,8,0">
               <StackPanel.Resources>
@@ -241,6 +242,7 @@
               <CheckBox x:Name="MapRoads" Content="Roads" IsChecked="True"/>
               <CheckBox x:Name="MapBuildings" Content="Buildings" IsChecked="True"/>
               <CheckBox x:Name="MapTraders" Content="Traders" IsChecked="True"/>
+              <CheckBox x:Name="MapMarkers" Content="My markers" IsChecked="True"/>
               <CheckBox x:Name="MapGrid" Content="Coordinate grid"/>
               <CheckBox x:Name="MapPlayers" Content="Players online" IsChecked="True"/>
               <CheckBox x:Name="MapOffline" Content="Players offline"/>
@@ -331,9 +333,9 @@
         <DockPanel>
           <TextBlock DockPanel.Dock="Top" Text="Mods" Style="{StaticResource H1}"/>
           <TextBlock DockPanel.Dock="Bottom" Style="{StaticResource Note}" Margin="0,10,0,0"
-             Text="Stop the server to change mods. Turning a mod off moves it to the Mods_Disabled folder. Mods run code on this PC, so only install ones you trust."/>
+             Text="Stop the server to change mods. Turning a mod off moves it to the Mods_Disabled folder, and deleting one moves it to the Recycle Bin. Mods run code on this PC, so only install ones you trust."/>
           <WrapPanel DockPanel.Dock="Bottom" Margin="0,10,0,0">
-            <Button x:Name="ToggleModBtn" Content="Turn on or off"/><Button x:Name="InstallModBtn" Content="Install from zip"/>
+            <Button x:Name="ToggleModBtn" Content="Turn on or off"/><Button x:Name="InstallModBtn" Content="Install from zip"/><Button x:Name="DeleteModBtn" Content="Delete"/>
             <Button x:Name="OpenModsBtn" Content="Open folder"/><Button x:Name="RefreshModsBtn" Content="Refresh"/>
           </WrapPanel>
           <DataGrid x:Name="ModsGrid"><DataGrid.Columns>
@@ -368,6 +370,41 @@
             <DataGridTextColumn Header="File" Binding="{Binding Name}" Width="*"/>
           </DataGrid.Columns></DataGrid>
         </DockPanel>
+      </TabItem>
+
+      <TabItem Header="Web">
+        <ScrollViewer VerticalScrollBarVisibility="Auto"><StackPanel Margin="0,0,12,0">
+          <TextBlock Text="Web panel" Style="{StaticResource H1}"/>
+          <TextBlock Style="{StaticResource Note}" Margin="0,0,0,16" Text="Manage the server from a browser on another PC or a phone. It runs only while this app is open on the server PC."/>
+          <CheckBox x:Name="WebOn" Content="Turn on the web panel" Margin="0,0,0,12"/>
+          <StackPanel Orientation="Horizontal" Margin="0,0,0,12">
+            <TextBlock Text="Port" VerticalAlignment="Center" Width="160"/><TextBox x:Name="WebPort" Width="80" AutomationProperties.Name="Web port"/>
+          </StackPanel>
+          <StackPanel Orientation="Horizontal" Margin="0,0,0,12">
+            <TextBlock Text="Who can see the map" VerticalAlignment="Center" Width="160"/>
+            <ComboBox x:Name="WebMap" Width="330" AutomationProperties.Name="Who can see the map">
+              <ComboBoxItem Content="Only people who sign in"/><ComboBoxItem Content="Anyone on this network"/><ComboBoxItem Content="Anyone, including from the internet"/>
+            </ComboBox>
+          </StackPanel>
+          <CheckBox x:Name="WebPeople" Content="Show visitors where players, claims and vehicles are" Margin="0,0,0,14"/>
+          <StackPanel Orientation="Horizontal"><Button x:Name="SaveWebBtn" Content="Save" Style="{StaticResource Primary}"/><Button x:Name="OpenWebBtn" Content="Open the panel"/><Button x:Name="FirewallBtn" Content="Allow through Windows Firewall"/></StackPanel>
+          <StackPanel Orientation="Horizontal" Margin="0,14,0,0"><TextBlock Text="Web panel: "/><TextBlock x:Name="WebStatus" FontWeight="SemiBold"/></StackPanel>
+          <Border x:Name="WebSetup" Background="#FBF0D3" BorderBrush="#E3CC8B" BorderThickness="1" CornerRadius="4" Padding="16,12" Margin="0,14,0,0" Visibility="Collapsed">
+            <StackPanel>
+              <TextBlock TextWrapping="Wrap" Text="Make the first account: choose Open the panel, or open one of the addresses below on another device and enter this setup code."/>
+              <TextBox x:Name="WebCode" IsReadOnly="True" FontFamily="Consolas" FontSize="22" BorderThickness="0" Background="Transparent" Margin="0,6,0,0" AutomationProperties.Name="Setup code"/>
+            </StackPanel>
+          </Border>
+          <StackPanel x:Name="WebWhere">
+            <TextBlock Text="Addresses" Style="{StaticResource H2}"/>
+            <TextBox x:Name="WebAddresses" IsReadOnly="True" FontFamily="Consolas" TextWrapping="Wrap" AutomationProperties.Name="Addresses"/>
+            <TextBlock Style="{StaticResource Note}" Margin="0,6,0,0" Text="The first one uses this PC's name. If it does not open, try the others. Add map to the end for a page with only the map."/>
+          </StackPanel>
+          <TextBlock Text="Accounts" Style="{StaticResource H2}"/>
+          <TextBlock x:Name="WebUsers" Style="{StaticResource Note}" Margin="0,0,0,8"/>
+          <Button x:Name="ResetUsersBtn" Content="Remove all accounts" HorizontalAlignment="Left"/>
+          <TextBlock Style="{StaticResource Note}" Margin="0,14,0,0" Text="The connection is not encrypted, so signing in works only from your own network or a VPN such as Tailscale."/>
+        </StackPanel></ScrollViewer>
       </TabItem>
 
       <TabItem Header="Automation">

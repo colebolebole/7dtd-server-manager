@@ -139,6 +139,20 @@ static class MapTests
         m.Export(f, new Rect(0, 0, N, N), 2048, o, live, null, CancellationToken.None);
         Check("live: all of it stays out of shared pictures", !Near(At(Open(f), 165.5, 166, 4), WorldMap.Rgb(0xE5484D), 60) && !Near(At(Open(f), 120, 200, 4), At(img, 120, 200, 4), 20));
 
+        string tower = m.Pois[1].Key;
+        m.Apply(new MapEdits { Places = { new PlaceEdit { Key = tower, Name = "HQ", Icon = "dot", Color = "#4CD07D" } },
+            Markers = { new MapMarker { Id = "1", Name = "Camp", Icon = "dot", Color = "#4FD1E0", X = -40, Z = -60, Private = true } } });
+        o = new MapOptions { Labels = LabelMode.None, Shading = false };
+        m.Export(f, new Rect(0, 0, N, N), 2048, o, null, null, CancellationToken.None);
+        img = Open(f);
+        Check("edits: place renamed, and its icon drawn in the middle of it", m.Pois[1].Name == "HQ" && m.Pois[1].Edited && Near(At(img, m.Pois[1].U + 20, m.Pois[1].V + 15, 4), WorldMap.Rgb(0x4CD07D), 30));
+        Check("edits: marker drawn in place", Near(At(img, 216, 316, 4), WorldMap.Rgb(0x4FD1E0), 30));
+        o.HidePeople();
+        m.Export(f, new Rect(0, 0, N, N), 2048, o, null, null, CancellationToken.None);
+        Check("edits: private marker stays out of shared pictures", !Near(At(Open(f), 216, 316, 4), WorldMap.Rgb(0x4FD1E0), 60));
+        m.Apply(new MapEdits());
+        Check("edits: undone", m.Pois[1].Name == "Big tower" && m.Pois[1].Icon == "" && m.Markers.Count == 0);
+
         var log = new LogInfo();
         Logs.Scan("2026-12-31T09:19:12 115.714 INF createWorld: Example Valley, Example Valley (src: UserDataPath, DeviceLocal), MyGame, GameModeSurvival\r\n2026-12-31T09:20:25 188.884 INF createWorld() done\r\n", log);
         Check("log: finds a random world's name", log.World == "Example Valley");

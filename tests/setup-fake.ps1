@@ -9,11 +9,14 @@ New-Item -ItemType Directory -Force "$srv\Mods\0_TFP_Harmony", "$srv\Mods\TFP_Co
 if ($LASTEXITCODE) { throw 'test build failed' }
 $wpf = "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\WPF"
 & $csc /nologo /platform:x64 "/out:$Work\MapTests.exe" "/reference:$wpf\PresentationCore.dll" "/reference:$wpf\WindowsBase.dll" /reference:System.Xaml.dll /reference:System.Xml.dll `
-    /reference:System.IO.Compression.dll /reference:System.IO.Compression.FileSystem.dll "$PSScriptRoot\MapTests.cs" "$PSScriptRoot\..\src\Core.cs" "$PSScriptRoot\..\src\Map.cs"
+    /reference:System.IO.Compression.dll /reference:System.IO.Compression.FileSystem.dll "$PSScriptRoot\MapTests.cs" "$PSScriptRoot\..\src\Core.cs" "$PSScriptRoot\..\src\Map.cs" "$PSScriptRoot\..\src\MapEdits.cs"
 if ($LASTEXITCODE) { throw 'map test build failed' }
 & $csc /nologo /platform:x64 "/out:$Work\WorldTests.exe" "/reference:$wpf\PresentationCore.dll" "/reference:$wpf\WindowsBase.dll" /reference:System.Xaml.dll /reference:System.Xml.dll `
-    /reference:System.IO.Compression.dll /reference:System.IO.Compression.FileSystem.dll "$PSScriptRoot\WorldTests.cs" "$PSScriptRoot\..\src\Core.cs" "$PSScriptRoot\..\src\Map.cs" "$PSScriptRoot\..\src\Worlds.cs"
+    /reference:System.IO.Compression.dll /reference:System.IO.Compression.FileSystem.dll "$PSScriptRoot\WorldTests.cs" "$PSScriptRoot\..\src\Core.cs" "$PSScriptRoot\..\src\Map.cs" "$PSScriptRoot\..\src\MapEdits.cs" "$PSScriptRoot\..\src\Worlds.cs"
 if ($LASTEXITCODE) { throw 'world test build failed' }
+& $csc /nologo /platform:x64 "/out:$Work\WebTests.exe" /reference:System.Xml.dll /reference:System.Web.Extensions.dll `
+    /reference:System.IO.Compression.dll /reference:System.IO.Compression.FileSystem.dll "$PSScriptRoot\WebTests.cs" "$PSScriptRoot\..\src\Core.cs" "$PSScriptRoot\..\src\MapEdits.cs" "$PSScriptRoot\..\src\WebServer.cs"
+if ($LASTEXITCODE) { throw 'web test build failed' }
 & "$Work\MapTests.exe" make $srv
 if ($LASTEXITCODE) { throw 'could not make the test world' }
 Copy-Item "$ConfigFrom\serverconfig.xml" $srv

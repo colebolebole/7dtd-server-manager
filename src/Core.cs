@@ -680,6 +680,15 @@ namespace SevenDaysManager
             Directory.Move(m.FullPath, to);
         }
 
+        public void DeleteMod(ModInfo m, IntPtr owner)
+        {
+            RequireStopped("delete mods");
+            string root = System.IO.Path.GetDirectoryName(m.FullPath);
+            if (!root.Equals(ModsDir, StringComparison.OrdinalIgnoreCase) && !root.Equals(ModsOffDir, StringComparison.OrdinalIgnoreCase)) throw new UserError("That folder is not one of this server's mods.");
+            if (!Directory.Exists(m.FullPath)) throw new UserError("That mod is already gone.");
+            RecycleBin.Send(m.FullPath, owner);
+        }
+
         // Installs every mod in the zip (each folder holding a ModInfo.xml). Never overwrites.
         public List<string> InstallMod(string zip)
         {
@@ -702,6 +711,27 @@ namespace SevenDaysManager
                 return names;
             }
             finally { if (Directory.Exists(tmp)) Directory.Delete(tmp, true); }
+        }
+    }
+
+    // ------------------------------------------------------------ recycle bin
+    static class RecycleBin
+    {
+        [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+        struct Op
+        {
+            public IntPtr hwnd; public uint func; public string from; public string to; public ushort flags;
+            [MarshalAs(UnmanagedType.Bool)] public bool aborted; public IntPtr names; public string title;
+        }
+        [DllImport("shell32.dll", CharSet = CharSet.Unicode)] static extern int SHFileOperation(ref Op op);
+
+        public static void Send(string folder, IntPtr owner)
+        {
+            // Undoable, no "are you sure" (the app asked), but still warn if it is too big for the Recycle Bin.
+            var op = new Op { hwnd = owner, func = 3, from = folder + "\0\0", flags = 0x40 | 0x10 | 0x4000 };
+            int r = SHFileOperation(ref op);
+            if (op.aborted) throw new UserError("Cancelled. Nothing more was deleted.");
+            if (r != 0 || Directory.Exists(folder)) throw new UserError("Windows could not delete " + folder + ". Something may be using it.");
         }
     }
 

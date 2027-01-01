@@ -29,6 +29,9 @@ namespace SevenDaysManager
         public double U, V, W, H;   // footprint in map coordinates
         public int Tier;
         public bool Trader, Filler;  // filler: an empty plot without a name of its own
+        // The user's changes
+        public string Key, Original, Icon = "", Color = "", Note = "";
+        public bool Hidden, Edited;
     }
 
     public class Claim { public double U, V; public string Owner; public bool Bed; }
@@ -71,10 +74,11 @@ namespace SevenDaysManager
         public MapStyle Style = MapStyle.Terrain;
         public LabelMode Labels = LabelMode.Notable;
         public bool Shading = true, Water = true, Roads = true, Buildings = true, Traders = true, Grid, Legend;
+        public bool Markers = true, PrivateMarkers = true;
         public bool Players, OfflinePlayers, Claims, Trails, Zombies, Animals, Vehicles, Drops;
         public double TextScale = 1;
         // For pictures to share: nothing that shows where people are or live.
-        public void HidePeople() { Players = OfflinePlayers = Claims = Trails = Zombies = Animals = Vehicles = Drops = false; }
+        public void HidePeople() { Players = OfflinePlayers = Claims = Trails = Zombies = Animals = Vehicles = Drops = PrivateMarkers = false; }
         public bool Shows(ThingKind k) { return k == ThingKind.Zombie ? Zombies : k == ThingKind.Animal ? Animals : k == ThingKind.Vehicle ? Vehicles : Drops; }
         public string BaseKey() { return Style + "|" + Shading + "|" + Water + "|" + Roads; }
     }
@@ -100,6 +104,7 @@ namespace SevenDaysManager
         public string Name;
         public int Size;
         public List<Poi> Pois = new List<Poi>();
+        public List<MapMarker> Markers = new List<MapMarker>();
         ushort[] height;            // south row first
         byte[] water;               // level, 0 = none; north row first
         byte[] road;                // two bits of type, six of strength; north row first
@@ -211,6 +216,25 @@ namespace SevenDaysManager
         public static Color BiomeColor(int i, MapStyle s) { return Rgb((s == MapStyle.Biomes ? BiomeColors : TerrainColors)[i]); }
         public static Color Rgb(int c) { return Color.FromRgb((byte)(c >> 16), (byte)(c >> 8), (byte)c); }
 
+        // Lets go of the ground data once it has been drawn, when only positions are still needed.
+        public void DropGround() { height = null; water = road = biome = null; }
+
+        // Shows the user's changes on top of what the world's files say.
+        public void Apply(MapEdits e)
+        {
+            var by = new Dictionary<string, PlaceEdit>();
+            foreach (PlaceEdit p in e.Places) by[p.Key] = p;
+            foreach (Poi p in Pois)
+            {
+                PlaceEdit c;
+                p.Edited = by.TryGetValue(p.Key, out c);
+                if (c == null) c = new PlaceEdit();
+                p.Name = c.Name == "" ? p.Original : c.Name;
+                p.Icon = c.Icon; p.Color = c.Color; p.Note = c.Note; p.Hidden = c.Hidden;
+            }
+            Markers = e.Markers;
+        }
+
         // ------------------------------------------------ lookups in map coordinates
         public double HeightAt(double u, double v)
         {
@@ -223,6 +247,7 @@ namespace SevenDaysManager
             return BiomeNames[biome[y * biomeSize + x]];
         }
         public Point ToMap(double x, double z) { return new Point(x + Size / 2.0, Size / 2.0 - z); }
+        public Point ToGame(Point p) { return new Point(p.X - Size / 2.0, Size / 2.0 - p.Y); }
         // Same style as the game shows: "1200 N  340 W"
         public string Coordinates(double u, double v)
         {
@@ -369,7 +394,7 @@ namespace SevenDaysManager
                 string name;
                 bool named = names.TryGetValue(id, out name);
                 if (!named) name = Pretty(id);
-                Pois.Add(new Poi { Id = id, Name = name, U = c.X, V = c.Y - h, W = w, H = h, Tier = i.Tier, Trader = i.Trader || id.StartsWith("trader_"),
+                Pois.Add(new Poi { Id = id, Key = id + "@" + e.GetAttribute("position").Replace(" ", ""), Original = name, Name = name, U = c.X, V = c.Y - h, W = w, H = h, Tier = i.Tier, Trader = i.Trader || id.StartsWith("trader_"),
                     Filler = !named && Regex.IsMatch(id, "^(lot|rubble|remnant)_") });
             }
             Pois = Pois.OrderByDescending(p => p.Trader).ThenByDescending(p => p.Tier).ThenByDescending(p => p.W * p.H).ToList();
@@ -490,7 +515,7 @@ namespace SevenDaysManager
             if (o.Buildings)
             {
                 Pen edge = Line(Solid(200, 0x1D1917), line * 0.7);
-                foreach (Poi p in Pois)
+                foreach (Poi p in Pois.Where(p => !p.Hidden))
                 {
                     Rect r = box(p);
                     if (r.Width >= 1.5 && r.IntersectsWith(all)) dc.DrawRectangle(Roof, r.Width > 5 ? edge : null, r);
@@ -542,8 +567,23 @@ namespace SevenDaysManager
             if (o.Claims && live != null)
                 foreach (var g in live.Claims.Where(c => !c.Bed))
                     Label(dc, g.Owner + "'s claim", new Point((g.U - u0) * scale, (g.V - v0) * scale), text, live.ClaimSize * scale / 2, Solid(255, 0xA9D4FF), used, all, false);
+            if (o.Markers)
+                foreach (MapMarker m in Markers.Where(m => o.PrivateMarkers || !m.Private))
+                {
+                    Point q = ToMap(m.X, m.Z);
+                    var c = new Point((q.X - u0) * scale, (q.Y - v0) * scale);
+                    if (!all.Contains(c)) continue;
+                    Badge(dc, c, text, m.Icon, m.Color, used);
+                    Label(dc, m.Name, c, text, text * 1.1, White, used, all, false);
+                }
+            foreach (Poi p in Pois.Where(p => p.Icon != "" && !p.Hidden && (p.Trader ? o.Traders : o.Buildings)))
+            {
+                Rect r = box(p);
+                var c = new Point(r.X + r.Width / 2, r.Y + r.Height / 2);
+                if (all.Contains(c)) Badge(dc, c, text, p.Icon, p.Color, used);
+            }
             if (o.Traders)
-                foreach (Poi p in Pois.Where(p => p.Trader))
+                foreach (Poi p in Pois.Where(p => p.Trader && !p.Hidden && p.Icon == ""))
                 {
                     Rect r = box(p);
                     var c = new Point(r.X + r.Width / 2, r.Y + r.Height / 2);
@@ -562,13 +602,40 @@ namespace SevenDaysManager
             if (o.Labels != LabelMode.None)
                 foreach (Poi p in Pois)
                 {
-                    if (p.Trader ? !o.Traders : !o.Buildings || o.Labels == LabelMode.Traders || (o.Labels == LabelMode.Notable && p.Tier < 3)) continue;
-                    if (p.Filler) continue;
+                    if (p.Trader ? !o.Traders : !o.Buildings || (!p.Edited && (o.Labels == LabelMode.Traders || (o.Labels == LabelMode.Notable && p.Tier < 3)))) continue;
+                    if (p.Hidden || p.Filler && !p.Edited) continue;
                     Rect r = box(p);
                     var c = new Point(r.X + r.Width / 2, r.Y + r.Height / 2);
-                    if (all.Contains(c)) Label(dc, p.Name, c, text, Math.Max(text * 0.7, p.Trader ? 0 : r.Height / 2), p.Trader ? Gold : White, used, all, false);
+                    if (all.Contains(c)) Label(dc, p.Name, c, text, Math.Max(text * (p.Icon == "" ? 0.7 : 1.1), p.Trader ? 0 : r.Height / 2), p.Trader ? Gold : White, used, all, false);
                 }
             if (o.Legend) DrawLegend(dc, w, h, scale, text, o);
+        }
+
+        static readonly Dictionary<string, Geometry> shapes = MakeShapes();
+        static Dictionary<string, Geometry> MakeShapes()
+        {
+            var r = new Dictionary<string, Geometry>();
+            foreach (string[] i in MapIcons.All) { Geometry g = Geometry.Parse(i[2]); g.Freeze(); r[i[0]] = g; }
+            return r;
+        }
+        public static Color ParseColor(string s)
+        {
+            int c;
+            return Rgb(s.Length == 7 && int.TryParse(s.Substring(1), NumberStyles.HexNumber, CultureInfo.InvariantCulture, out c) ? c : 0xF2C230);
+        }
+
+        // An icon in its color on a dark disc, so it shows up on any ground.
+        static void Badge(DrawingContext dc, Point c, double text, string icon, string color, List<Rect> used)
+        {
+            Geometry g;
+            if (!shapes.TryGetValue(icon, out g)) g = shapes["pin"];
+            var b = new SolidColorBrush(ParseColor(color)); b.Freeze();
+            double r = text * 0.95, s = text * 1.15 / 24;
+            dc.DrawEllipse(Solid(235, 0x1B1E22), Line(b, Math.Max(1, text / 8)), c, r, r);
+            dc.PushTransform(new MatrixTransform(s, 0, 0, s, c.X - 12 * s, c.Y - 12 * s));
+            dc.DrawGeometry(b, null, g);
+            dc.Pop();
+            used.Add(new Rect(c.X - r, c.Y - r, r * 2, r * 2));
         }
 
         // Puts a name below the point, or above if that is taken. Skips it if both are, unless 'must'.

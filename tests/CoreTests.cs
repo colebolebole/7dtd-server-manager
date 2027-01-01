@@ -63,6 +63,11 @@ static class CoreTests
         Check("mods: installs a zip without a folder", s.InstallMod(flat).Single() == "FlatMod" && File.Exists(Path.Combine(s.ModsDir, "FlatMod", "ModInfo.xml")));
         Check("mods: will not overwrite", Throws(() => s.InstallMod(zip)));
         Check("mods: refuses unsafe zip", Throws(() => s.InstallMod(evil)) && !File.Exists(Path.Combine(Path.GetDirectoryName(s.Dir), "escaped.txt")) && !File.Exists(Path.Combine(s.Dir, "escaped.txt")));
+        s.SetModEnabled(s.Mods().First(m => m.Folder == "ModB"), false);
+        s.DeleteMod(s.Mods().First(m => m.Folder == "ModA"), IntPtr.Zero);
+        s.DeleteMod(s.Mods().First(m => m.Folder == "ModB"), IntPtr.Zero);
+        Check("mods: deletes, whether on or off, and only the one asked for", !Directory.Exists(Path.Combine(s.ModsDir, "ModA")) && !Directory.Exists(Path.Combine(s.ModsOffDir, "ModB")) && s.Mods().Any(m => m.Folder == "FlatMod") && s.Mods().Any(m => m.Folder == mod.Folder));
+        Check("mods: will not delete folders from elsewhere", Throws(() => s.DeleteMod(new ModInfo { Folder = "userdata", FullPath = data }, IntPtr.Zero)) && Directory.Exists(data));
         Check("mods: leaves no temp folders", Directory.GetDirectories(s.Dir, "mod-install-*").Length == 0);
 
         // admins
@@ -93,7 +98,7 @@ static class CoreTests
         string log = s.Start();
         Check("server: starts", Wait(() => Up(s), 5));
         Check("server: second start refused", Throws(() => s.Start()));
-        Check("mods: refused while running", Throws(() => s.SetModEnabled(mod, false)));
+        Check("mods: refused while running", Throws(() => s.SetModEnabled(mod, false)) && Throws(() => s.DeleteMod(mod, IntPtr.Zero)) && Directory.Exists(mod.FullPath));
         var info = new LogInfo { Path = log };
         long pos = 0;
         Check("log: sees ready", Wait(() => { if (!File.Exists(log)) return false; Logs.Scan(Logs.ReadFrom(log, ref pos, 1 << 20), info); return info.Ready && info.Fps != null; }, 10));

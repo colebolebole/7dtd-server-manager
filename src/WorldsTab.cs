@@ -43,6 +43,7 @@ namespace SevenDaysManager
                 string n = Prompt("Rename " + w.Name, "New name. Its saved games move with it.", w.Name);
                 if (n == null || n.Trim() == w.Name) return;
                 Worlds.Rename(server, WorldData(), w, n, BackupRoot);
+                edits.Rename(w.Name, n.Trim());
                 Note("Renamed world " + w.Name + " to " + n.Trim());
                 LoadConfig(); await LoadWorlds();
             });
@@ -178,7 +179,10 @@ namespace SevenDaysManager
         }
 
         // ------------------------------------------------ dialogs
-        Window Dialog(string title, UIElement body, string okText, Action onOk)
+        Window Dialog(string title, UIElement body, string okText, Action onOk) { return Dialog(Window, title, body, okText, onOk); }
+
+        // If onOk throws, the message is shown and the window stays open.
+        internal static Window Dialog(Window owner, string title, UIElement body, string okText, Action onOk)
         {
             var ok = new Button { Content = okText, IsDefault = true, MinWidth = 90, Padding = new Thickness(12, 6, 12, 6), Margin = new Thickness(0, 0, 8, 0) };
             var no = new Button { Content = "Cancel", IsCancel = true, MinWidth = 90, Padding = new Thickness(12, 6, 12, 6) };
@@ -186,9 +190,14 @@ namespace SevenDaysManager
             buttons.Children.Add(ok); buttons.Children.Add(no);
             var p = new StackPanel { Margin = new Thickness(18) };
             p.Children.Add(body); p.Children.Add(buttons);
-            var w = new Window { Title = title, Content = p, Owner = Window, Width = 440, SizeToContent = SizeToContent.Height, ResizeMode = ResizeMode.NoResize,
-                WindowStartupLocation = WindowStartupLocation.CenterOwner, FontFamily = Window.FontFamily, FontSize = 14 };
-            ok.Click += (s, e) => { if (onOk != null) onOk(); w.DialogResult = true; };
+            var w = new Window { Title = title, Content = p, Owner = owner, Width = 440, SizeToContent = SizeToContent.Height, ResizeMode = ResizeMode.NoResize,
+                WindowStartupLocation = WindowStartupLocation.CenterOwner, FontFamily = owner.FontFamily, FontSize = 14 };
+            ok.Click += (s, e) =>
+            {
+                try { if (onOk != null) onOk(); }
+                catch (Exception x) { MessageBox.Show(w, x.Message, title, MessageBoxButton.OK, MessageBoxImage.Warning); return; }
+                w.DialogResult = true;
+            };
             return w;
         }
 

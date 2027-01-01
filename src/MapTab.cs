@@ -23,8 +23,9 @@ namespace SevenDaysManager
         public double Scale = 0.1;         // pixels per block
         public double U, V;                // map position at the top-left corner
         public event Action<Point> Hover;
-        public event Action Moved, Dragged;
-        Point? drag;
+        public event Action Moved, Dragged, Cancelled;
+        public event Action<Point> Clicked, Menu;
+        Point? drag, pressed;
         bool fitted = true;
 
         public MapView()
@@ -87,14 +88,27 @@ namespace SevenDaysManager
             Map.DrawOverlay(dc, ActualWidth, ActualHeight, U, V, Scale, 12 * Options.TextScale, Options, Live);
         }
         protected override void OnMouseWheel(MouseWheelEventArgs e) { Zoom(e.Delta > 0 ? 1.25 : 0.8, e.GetPosition(this)); e.Handled = true; }
-        protected override void OnMouseLeftButtonDown(MouseButtonEventArgs e) { Focus(); drag = e.GetPosition(this); CaptureMouse(); Cursor = Cursors.SizeAll; }
-        protected override void OnMouseLeftButtonUp(MouseButtonEventArgs e) { drag = null; ReleaseMouseCapture(); Cursor = null; }
-        protected override void OnLostMouseCapture(MouseEventArgs e) { drag = null; Cursor = null; }
+        protected override void OnMouseLeftButtonDown(MouseButtonEventArgs e) { Focus(); drag = pressed = e.GetPosition(this); CaptureMouse(); }
+        protected override void OnMouseLeftButtonUp(MouseButtonEventArgs e)
+        {
+            bool click = pressed.HasValue;
+            drag = pressed = null; ReleaseMouseCapture();
+            if (click && Map != null && Clicked != null) Clicked(Under(e.GetPosition(this)));
+        }
+        protected override void OnMouseRightButtonUp(MouseButtonEventArgs e)
+        {
+            if (Map != null && Menu != null) Menu(Under(e.GetPosition(this)));
+            e.Handled = true;
+        }
+        Point Under(Point p) { return new Point(U + p.X / Scale, V + p.Y / Scale); }
+        protected override void OnLostMouseCapture(MouseEventArgs e) { drag = pressed = null; }
         protected override void OnMouseMove(MouseEventArgs e)
         {
             if (Map == null) return;
             Point p = e.GetPosition(this);
-            if (drag.HasValue) { Vector d = p - drag.Value; drag = p; Pan(d.X, d.Y); if (Dragged != null) Dragged(); }
+            // A hand is never perfectly still, so a few pixels still count as a click.
+            if (pressed.HasValue && (p - pressed.Value).Length > 4) pressed = null;
+            if (drag.HasValue && !pressed.HasValue) { Vector d = p - drag.Value; drag = p; Pan(d.X, d.Y); if (Dragged != null) Dragged(); }
             if (Hover != null) Hover(new Point(U + p.X / Scale, V + p.Y / Scale));
         }
         protected override void OnKeyDown(KeyEventArgs e)
@@ -104,6 +118,8 @@ namespace SevenDaysManager
             else if (e.Key == Key.Right) Pan(-60, 0);
             else if (e.Key == Key.Up) Pan(0, 60);
             else if (e.Key == Key.Down) Pan(0, -60);
+            else if (e.Key == Key.Escape && Cancelled != null) Cancelled();
+            else if (e.Key == Key.Enter && Map != null && Clicked != null) Clicked(Under(mid));
             else if (e.Key == Key.Add || e.Key == Key.OemPlus) Zoom(1.25, mid);
             else if (e.Key == Key.Subtract || e.Key == Key.OemMinus) Zoom(0.8, mid);
             else return;
@@ -112,7 +128,7 @@ namespace SevenDaysManager
     }
 
     // Everything on the Map tab.
-    public class MapTab
+    public partial class MapTab
     {
         readonly Window window;
         readonly GameServer server;
@@ -141,8 +157,9 @@ namespace SevenDaysManager
         T El<T>(string n) where T : class { return (T)window.FindName(n); }
         bool On(string n) { return El<CheckBox>(n).IsChecked == true; }
 
-        public MapTab(Window window, GameServer server, Func<string, string> cfg, Func<LogInfo> log, Func<List<Player>> online, Action<string> note)
+        public MapTab(Window window, GameServer server, Func<string, string> cfg, Func<LogInfo> log, Func<List<Player>> online, Action<string> note, MapEditStore edits)
         {
+            this.edits = edits;
             this.window = window; this.server = server; this.cfg = cfg; this.log = log; this.online = online; this.note = note;
             System.Windows.Automation.AutomationProperties.SetName(view, "Map");
             El<Border>("MapHost").Child = view;
@@ -167,13 +184,17 @@ namespace SevenDaysManager
             };
             view.Dragged += () => { if (follow != null) El<ComboBox>("MapFollow").SelectedIndex = 0; };
             LiveChanged();
+            SetUpEditing();
             view.Moved += ShowSize;
             view.Hover += p =>
             {
                 if (p.X < 0 || p.Y < 0 || p.X >= view.Map.Size || p.Y >= view.Map.Size) return;
-                Poi at = view.Map.Pois.FirstOrDefault(x => p.X >= x.U && p.X < x.U + x.W && p.Y >= x.V && p.Y < x.V + x.H);
+                if (onPick != null) return; // the line says what to click
+                MapMarker mark = MarkerAt(p);
+                Poi at = mark == null ? PlaceAt(p) : null;
+                string extra = mark != null ? mark.Note : at != null ? at.Note : "";
                 El<TextBlock>("MapCursor").Text = view.Map.Coordinates(p.X, p.Y) + "   Height " + (int)view.Map.HeightAt(p.X, p.Y) + "   " + view.Map.BiomeAt(p.X, p.Y)
-                    + (at == null ? "" : "   " + at.Name + (at.Tier > 0 ? " (tier " + at.Tier + ")" : ""));
+                    + (mark != null ? "   " + mark.Name : at == null ? "" : "   " + at.Name + (at.Tier > 0 ? " (tier " + at.Tier + ")" : "")) + (extra == "" ? "" : ": " + extra);
             };
             if (server.Remote)
                 foreach (string n in new[] { "MapPlayers", "MapOffline", "MapClaims", "MapSavePeople", "MapLive" }) { El<CheckBox>(n).IsChecked = false; El<CheckBox>(n).IsEnabled = false; }
@@ -264,7 +285,7 @@ namespace SevenDaysManager
             var w = El<ComboBox>("MapWorld").SelectedItem as WorldFolder;
             if (w == null || loading) return;
             string key = w.Path + File.GetLastWriteTimeUtc(Path.Combine(w.Path, "dtm.raw")).Ticks;
-            if (key == worldKey) { RefreshLive(); return; }
+            if (key == worldKey) { ApplyEdits(); RefreshLive(); return; }
             loading = true; LoadError = null;
             El<ComboBox>("MapWorld").IsEnabled = false; El<Button>("MapSave").IsEnabled = false;
             Status("Loading " + w.Name + "...");
@@ -273,7 +294,9 @@ namespace SevenDaysManager
                 string ud = UserData();
                 view.Map = null; view.Ground = null; view.InvalidateVisual(); // free the old world first
                 WorldMap m = await Task.Run(() => WorldMap.Load(w.Path, server.Dir, ud));
+                m.Apply(edits.Get(m.Name));
                 view.Map = m; worldKey = key; baseKey = null; trails.Clear();
+                Pick(null, null);
                 Status("");
                 view.Fit();
             }
@@ -291,7 +314,7 @@ namespace SevenDaysManager
             {
                 Style = (MapStyle)El<ComboBox>("MapStyleBox").SelectedIndex, Labels = (LabelMode)El<ComboBox>("MapLabels").SelectedIndex,
                 TextScale = new[] { 0.8, 1, 1.5 }[El<ComboBox>("MapText").SelectedIndex],
-                Shading = On("MapShade"), Water = On("MapWater"), Roads = On("MapRoads"), Buildings = On("MapBuildings"), Traders = On("MapTraders"), Grid = On("MapGrid"),
+                Shading = On("MapShade"), Water = On("MapWater"), Roads = On("MapRoads"), Buildings = On("MapBuildings"), Traders = On("MapTraders"), Grid = On("MapGrid"), Markers = On("MapMarkers"),
                 Players = On("MapPlayers"), OfflinePlayers = On("MapOffline"), Claims = On("MapClaims"),
                 Trails = Live && On("MapTrails"), Zombies = Live && On("MapZombies"), Animals = Live && On("MapAnimals"), Vehicles = Live && On("MapVehicles"), Drops = Live && On("MapDrops")
             };

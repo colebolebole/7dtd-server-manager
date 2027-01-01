@@ -169,26 +169,6 @@ namespace SevenDaysManager
         }
     }
 
-    static class RecycleBin
-    {
-        [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
-        struct Op
-        {
-            public IntPtr hwnd; public uint func; public string from; public string to; public ushort flags;
-            [MarshalAs(UnmanagedType.Bool)] public bool aborted; public IntPtr names; public string title;
-        }
-        [DllImport("shell32.dll", CharSet = CharSet.Unicode)] static extern int SHFileOperation(ref Op op);
-
-        public static void Send(string folder, IntPtr owner)
-        {
-            // Undoable, no "are you sure" (the app asked), but still warn if it is too big for the Recycle Bin.
-            var op = new Op { hwnd = owner, func = 3, from = folder + "\0\0", flags = 0x40 | 0x10 | 0x4000 };
-            int r = SHFileOperation(ref op);
-            if (op.aborted) throw new UserError("Cancelled. Nothing more was deleted.");
-            if (r != 0 || Directory.Exists(folder)) throw new UserError("Windows could not delete " + folder + ". Something may be using it.");
-        }
-    }
-
     // Builds a world with a second, temporary copy of the server program that has its own ports, settings and
     // data folder. The real server can keep running. The game has no other way to generate a world.
     public class WorldMaker

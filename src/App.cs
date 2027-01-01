@@ -19,7 +19,7 @@ using System.Windows.Shapes;
 using System.Windows.Threading;
 
 [assembly: AssemblyTitle("7 Days to Die Server Manager")]
-[assembly: AssemblyVersion("0.3.1.0")]
+[assembly: AssemblyVersion("0.4.0.0")]
 
 namespace SevenDaysManager
 {
@@ -44,7 +44,7 @@ namespace SevenDaysManager
             using (var mutex = new Mutex(true, "SevenDaysServerManager_" + dir.ToLowerInvariant().Replace('\\', '_'), out first))
             {
                 if (!first) { MessageBox.Show("Server Manager is already open for this server.", "7 Days to Die Server Manager"); return; }
-                app.Run(new Ui(new GameServer(dir), settings, shots, Arg(args, "--map-file")).Window);
+                app.Run(new Ui(new GameServer(dir), settings, shots, Arg(args, "--map-file"), data).Window);
                 GC.KeepAlive(mutex);
             }
         }
@@ -83,6 +83,7 @@ namespace SevenDaysManager
         readonly DispatcherTimer timer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
         readonly string shots;
         readonly MapTab map;
+        readonly MapEditStore edits;
 
         // What the last check found
         bool ticking, busy, running, wasRunning, expectedStop, restartNeeded, polling;
@@ -116,9 +117,10 @@ namespace SevenDaysManager
             El<Button>(name).Click += async (s, e) => { try { await a(); } catch (Exception ex) { ShowError(ex); } };
         }
 
-        public Ui(GameServer server, AppSettings settings, string shots, string mapFile)
+        public Ui(GameServer server, AppSettings settings, string shots, string mapFile, string dataDir)
         {
             this.server = server; this.settings = settings; this.shots = shots;
+            edits = new MapEditStore(System.IO.Path.Combine(server.Dir, "ServerManager", "maps"));
             using (Stream s = Assembly.GetExecutingAssembly().GetManifestResourceStream("MainWindow.xaml"))
                 Window = (Window)XamlReader.Load(s);
 
@@ -144,13 +146,13 @@ namespace SevenDaysManager
             El<TextBox>("CommandBox").PreviewKeyDown += CommandKey;
 
             Click("RefreshPlayersBtn", () => { nextPlayers = DateTime.MinValue; LoadAccess(); });
-            Click("KickBtn", () => { Player p = Picked(); if (p == null) return; string r = Prompt("Kick " + p.Name, "Reason (shown to the player)", ""); if (r != null) { telnet.Send("kick " + p.EntityId + " \"" + Clean(r) + "\""); After("Kicked " + p.Name); } });
+            Click("KickBtn", () => { Player p = Picked(); if (p == null) return; string r = Prompt("Kick " + p.Name, "Reason (shown to the player)", ""); if (r != null) { KickPlayer(p, r); Note("Kicked " + p.Name); } });
             Click("BanBtn", () =>
             {
                 Player p = Picked(); if (p == null) return;
                 string d = Prompt("Ban " + p.Name, "Days to ban for", "7"); if (d == null) return;
                 int n; if (!int.TryParse(d, out n) || n < 1) throw new UserError("Enter a whole number of days.");
-                telnet.Send("ban add " + p.EntityId + " " + n + " days"); After("Banned " + p.Name + " for " + n + " days");
+                BanPlayer(p, n); Note("Banned " + p.Name + " for " + n + " days");
             });
             Click("AdminBtn", () => { Player p = Picked(); if (p != null && Ask("Give " + p.Name + " full admin rights?")) { telnet.Send("admin add " + p.EntityId + " 0"); After("Made " + p.Name + " an admin"); } });
             Click("UnbanBtn", () =>
@@ -174,6 +176,14 @@ namespace SevenDaysManager
                 if (m == null) throw new UserError("Select a mod first.");
                 if (m.Enabled && m.Folder == "0_TFP_Harmony" && !Ask("Many other mods need Harmony. Turn it off anyway?")) return;
                 server.SetModEnabled(m, !m.Enabled); Note("Turned " + (m.Enabled ? "off " : "on ") + m.Title); LoadMods();
+            });
+            Click("DeleteModBtn", () =>
+            {
+                var m = El<DataGrid>("ModsGrid").SelectedItem as ModInfo;
+                if (m == null) throw new UserError("Select a mod first.");
+                server.RequireStopped("delete mods");
+                if (!Ask("Move " + m.Title + " to the Recycle Bin?" + (m.Folder.StartsWith("0_TFP_") || m.Folder.StartsWith("TFP_") ? "\n\nThis one comes with the game, and other mods may need it. Updating with Steam brings it back." : ""))) return;
+                server.DeleteMod(m, new System.Windows.Interop.WindowInteropHelper(Window).Handle); Note("Deleted mod " + m.Title); LoadMods();
             });
             ClickAsync("InstallModBtn", async () =>
             {
@@ -224,12 +234,13 @@ namespace SevenDaysManager
             Window.Closed += (s, e) => { timer.Stop(); telnet.Dispose(); };
 
             if (server.Remote) SetBanner("You opened this over the network. You can read logs and change settings here. To start, stop, back up or manage mods and players, open it on the server PC from the server's own folder.");
-            foreach (string b in new[] { "ToggleModBtn", "InstallModBtn", "BackupBtn", "RestoreBtn", "UpdateBtn", "PutBackBtn", "SaveAutoBtn", "AddAdminBtn", "RemoveAdminBtn" })
+            foreach (string b in new[] { "ToggleModBtn", "InstallModBtn", "DeleteModBtn", "BackupBtn", "RestoreBtn", "UpdateBtn", "PutBackBtn", "SaveAutoBtn", "AddAdminBtn", "RemoveAdminBtn" })
                 El<Button>(b).IsEnabled = !server.Remote;
-            map = new MapTab(Window, server, Cfg, () => log, () => players, Note) { TestFile = mapFile };
+            map = new MapTab(Window, server, Cfg, () => log, () => players, Note, edits) { TestFile = mapFile };
             map.LiveToggled += () => { nextPlayers = nextClock = DateTime.MinValue; };
             SetUpWorlds();
             LoadConfig(); LoadMods(); LoadAutomation(); LoadBackups();
+            SetUpWeb(dataDir);
             timer.Tick += async (s, e) => await Tick();
             Window.Loaded += async (s, e) => { await Tick(); timer.Start(); if (shots != null) await TakeShots(); };
         }
@@ -307,22 +318,23 @@ namespace SevenDaysManager
         {
             if (!telnet.Connected || polling || DateTime.Now < nextPlayers) return;
             polling = true;
-            nextPlayers = DateTime.Now.AddSeconds(!OnMap ? 30 : map.Live ? 1.5 : 10);
+            bool webMapOpen = DateTime.Now < webMapUntil;
+            nextPlayers = DateTime.Now.AddSeconds(OnMap && map.Live ? 1.5 : webMapOpen ? 4 : OnMap || DateTime.Now < webPanelUntil ? 10 : 30);
             try
             {
                 List<string> o = await Task.Run(() => telnet.Query("lp", Player.ListEnd, 5000));
                 if (o == null) return;
                 players = Player.Parse(o);
-                if (OnMap && map.WantsThings)
+                if (OnMap && map.WantsThings || webMapOpen)
                 {
                     List<string> e = await Task.Run(() => telnet.Query("le", Player.ListEnd, 5000));
-                    if (e != null) map.SetThings(Thing.Parse(e));
+                    if (e != null) { webThings = Thing.Parse(e); if (OnMap && map.WantsThings) map.SetThings(webThings); }
                 }
-                if (OnMap && map.Live && DateTime.Now >= nextClock)
+                if ((OnMap && map.Live || webMapOpen) && DateTime.Now >= nextClock)
                 {
                     nextClock = DateTime.Now.AddSeconds(10);
                     List<string> t = await Task.Run(() => telnet.Query("gettime", new Regex("^Day \\d+,"), 3000));
-                    if (t != null) map.SetClock(t.Last());
+                    if (t != null) { webClock = t.Last(); if (OnMap) map.SetClock(webClock); }
                 }
                 var g = El<DataGrid>("PlayersGrid");
                 var sel = g.SelectedItem as Player;
@@ -373,7 +385,7 @@ namespace SevenDaysManager
             El<Button>("RestartBtn").IsEnabled = local && !busy && running;
             foreach (string b in new[] { "SayBtn", "SaveWorldBtn", "DayBtn", "NightBtn", "AirdropBtn", "SendBtn", "KickBtn", "BanBtn", "AdminBtn", "UnbanBtn", "RefreshPlayersBtn" })
                 El<Button>(b).IsEnabled = telnet.Connected;
-            foreach (string b in new[] { "BackupBtn", "RestoreBtn", "InstallModBtn", "ToggleModBtn", "UpdateBtn", "PutBackBtn", "EpicBtn" })
+            foreach (string b in new[] { "BackupBtn", "RestoreBtn", "InstallModBtn", "ToggleModBtn", "DeleteModBtn", "UpdateBtn", "PutBackBtn", "EpicBtn" })
                 El<Button>(b).IsEnabled = !busy && (local || b == "EpicBtn");
 
             El<TextBlock>("PlayersTitle").Text = players == null ? "Players online" : "Players online: " + players.Count;
@@ -397,6 +409,7 @@ namespace SevenDaysManager
             f.Add(new[] { "World", Cfg("GameWorld") + ", saved as " + Cfg("GameName") });
             f.Add(new[] { "Port", Cfg("ServerPort") });
             f.Add(new[] { "Game version", log.Version ?? "Not known" });
+            facts = f;
             string key = string.Join("|", f.Select(x => x[1]));
             if (key == factsShown) return;
             factsShown = key;
@@ -426,6 +439,7 @@ namespace SevenDaysManager
                 l.Add("The server's last run ended without shutting down properly." + (log.LastError == null ? "" : " Last error: " + log.LastError));
             if (restartNeeded && running) l.Add("Restart the server to use your new settings.");
             if (Ready && telnetProblem != null && !telnet.Connected) l.Add(telnetProblem);
+            issues = l;
             string key = string.Join("|", l);
             if (key == issuesShown) return;
             issuesShown = key;
@@ -461,7 +475,7 @@ namespace SevenDaysManager
             expectedStop = false; restartNeeded = false; telnetProblem = null; nextTelnet = DateTime.MinValue;
         }
 
-        async Task<bool> Stop(bool interactive)
+        async Task<bool> Stop(bool interactive, bool force = false)
         {
             bool stopped = false;
             await Busy("Stopping", async () =>
@@ -474,8 +488,9 @@ namespace SevenDaysManager
                     telnet.Send("shutdown");
                     stopped = await WaitForExit(90);
                 }
-                if (!stopped && interactive && Ask((telnet.Connected ? "The server has not closed after 90 seconds." : "The server is not accepting commands, so it cannot be asked to save and close.")
-                    + "\n\nForce it to close? Anything not saved yet will be lost."))
+                if (!stopped && !interactive && !force) Note(telnet.Connected ? "The server has not closed after 90 seconds" : "The server is not accepting commands, so it could not be asked to close");
+                if (!stopped && (force || interactive && Ask((telnet.Connected ? "The server has not closed after 90 seconds." : "The server is not accepting commands, so it cannot be asked to save and close.")
+                    + "\n\nForce it to close? Anything not saved yet will be lost.")))
                 {
                     expectedStop = true;
                     using (Process p = server.FindProcess()) if (p != null) p.Kill();
@@ -526,6 +541,7 @@ namespace SevenDaysManager
         void AppendConsole(string t)
         {
             if (t.Trim().Length == 0) return;
+            KeepLines(t);
             var b = El<TextBox>("ConsoleBox");
             bool atEnd = b.VerticalOffset >= b.ExtentHeight - b.ViewportHeight - 30;
             if (b.Text.Length + t.Length > 400000)
@@ -542,11 +558,16 @@ namespace SevenDaysManager
             var b = El<TextBox>("CommandBox");
             string c = b.Text.Trim();
             if (c == "") return;
-            if (Regex.IsMatch(c, "^(shutdown|sd)\\b", RegexOptions.IgnoreCase)) { if (!Ask("Shut the server down?")) return; expectedStop = true; }
-            telnet.Send(c);
-            AppendConsole("> " + c + "\n");
+            if (Regex.IsMatch(c, "^(shutdown|sd)\\b", RegexOptions.IgnoreCase) && !Ask("Shut the server down?")) return;
+            RunCommand(c);
             El<TextBox>("ConsoleBox").ScrollToEnd();
             history.Add(c); historyAt = history.Count; b.Clear();
+        }
+        void RunCommand(string c)
+        {
+            telnet.Send(c);
+            if (Regex.IsMatch(c, "^(shutdown|sd)\\b", RegexOptions.IgnoreCase)) expectedStop = true;
+            AppendConsole("> " + Regex.Replace(c, "\\s+", " ") + "\n");
         }
         void CommandKey(object s, KeyEventArgs e)
         {
@@ -567,9 +588,11 @@ namespace SevenDaysManager
             if (p == null) throw new UserError("Select a player first.");
             return p;
         }
+        void KickPlayer(Player p, string reason) { telnet.Send("kick " + p.EntityId + " \"" + Clean(reason) + "\""); After(null); }
+        void BanPlayer(Player p, int days) { telnet.Send("ban add " + p.EntityId + " " + days + " days"); After(null); }
         async void After(string note)
         {
-            Note(note);
+            if (note != null) Note(note);
             await Task.Delay(1500);
             nextPlayers = DateTime.MinValue;
             try { LoadAccess(); } catch (Exception) { }
@@ -613,6 +636,7 @@ namespace SevenDaysManager
             FilterConfig(); ShowCfgStatus();
         }
 
+        static string Label(string name) { return Regex.Replace(name, "(?<=[a-z])(?=[A-Z])|(?<=[A-Z])(?=[A-Z][a-z])", " "); }
         Row MakeRow(ConfigItem i)
         {
             var r = new Row { Item = i };
@@ -620,8 +644,7 @@ namespace SevenDaysManager
             g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(240) });
             g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(230) });
             g.ColumnDefinitions.Add(new ColumnDefinition());
-            string label = Regex.Replace(i.Name, "(?<=[a-z])(?=[A-Z])|(?<=[A-Z])(?=[A-Z][a-z])", " ");
-            var name = new TextBlock { Text = label, ToolTip = i.Name, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 5, 12, 0) };
+            var name = new TextBlock { Text = Label(i.Name), ToolTip = i.Name, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 5, 12, 0) };
             FrameworkElement ed;
             string[] ch;
             if (i.Value == "true" || i.Value == "false")
@@ -683,12 +706,17 @@ namespace SevenDaysManager
             if (bad.Count > 0) throw new UserError(string.Join("\n", bad));
             if (ch.Any(r => r.Item.Name == "EACEnabled" && r.Get() == "false") && !Ask("Turn off Easy Anti-Cheat? Cheaters will not be blocked from joining.")) return;
             if (ch.Any(r => r.Item.Name == "TelnetPassword" && r.Get() != "") && !Ask("With a Telnet password set, the server accepts remote commands from other PCs over an unencrypted connection. This app does not need one.\n\nSet it anyway?")) return;
-            server.BackupConfigs(BackupRoot);
-            server.Config.Save(ch.ToDictionary(r => r.Item.Name, r => r.Get()));
-            if (running) restartNeeded = true;
-            Note("Changed settings: " + string.Join(", ", ch.Select(r => r.Item.Name)));
+            ApplyConfig(ch.ToDictionary(r => r.Item.Name, r => r.Get()), "Changed settings: ");
             LoadConfig();
             El<TextBlock>("CfgStatus").Text = running ? "Saved. Restart the server to use the new settings." : "Saved.";
+        }
+
+        void ApplyConfig(Dictionary<string, string> ch, string note)
+        {
+            server.BackupConfigs(BackupRoot);
+            server.Config.Save(ch);
+            if (running) restartNeeded = true;
+            Note(note + string.Join(", ", ch.Keys));
         }
 
         // ------------------------------------------------ mods, backups, automation
@@ -797,6 +825,7 @@ namespace SevenDaysManager
                 case "Settings": if (Changed().Count == 0) LoadConfig(); break;
                 case "Mods": LoadMods(); break;
                 case "Backups": LoadBackups(); break;
+                case "Web": webShown = null; ShowWeb(); break;
             }
         }
 
@@ -807,8 +836,8 @@ namespace SevenDaysManager
             if (making != null && !Ask("A world is still being made. Close anyway and lose it?")) { e.Cancel = true; return; }
             if (map.Saving && !Ask("A map image is still being saved. Close anyway and lose it?")) { e.Cancel = true; return; }
             if (Changed().Count > 0 && !Ask("Close without saving your changed settings?")) { e.Cancel = true; return; }
-            if (running && (settings.GetBool("autoRestart") || settings.GetBool("daily") || settings.GetBool("autoBackup"))
-                && !Ask("Close the app? The server keeps running, but automatic restarts and backups stop.")) e.Cancel = true;
+            bool auto = running && (settings.GetBool("autoRestart") || settings.GetBool("daily") || settings.GetBool("autoBackup"));
+            if ((auto || web.On) && !Ask("Close the app? " + (running ? "The server keeps running, but " : "") + (auto && web.On ? "automatic restarts, backups and the web panel stop." : auto ? "automatic restarts and backups stop." : "the web panel stops."))) e.Cancel = true;
         }
 
         // ------------------------------------------------ small helpers
