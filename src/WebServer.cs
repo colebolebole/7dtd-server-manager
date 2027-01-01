@@ -31,6 +31,7 @@ namespace SevenDaysManager
         public Dictionary<string, string> Headers = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         public byte[] Body = new byte[0];
         public IPAddress From;
+        public string Upload;   // temporary file holding a large body; deleted after the reply
 
         public string Header(string n) { string v; return Headers.TryGetValue(n, out v) ? v : ""; }
         public string Arg(string n) { string v; return Query.TryGetValue(n, out v) ? v : ""; }
@@ -88,6 +89,10 @@ namespace SevenDaysManager
         TcpListener listener;
         public int Port { get; private set; }
         public bool On { get { return listener != null; } }
+        // Decides, from the headers alone, whether a request may send a file: the most bytes it may be, or 0 for
+        // an ordinary request. Throws to refuse it before anything is stored.
+        public Func<WebCall, long> UploadLimit;
+        int uploading;
 
         public WebServer(Func<WebCall, WebReply> handle) { this.handle = handle; }
 
@@ -138,9 +143,15 @@ namespace SevenDaysManager
         {
             c.ReceiveTimeout = 10000; c.SendTimeout = 30000; c.NoDelay = true;
             NetworkStream s = c.GetStream();
-            WebCall call = null;
+            var call = new WebCall { From = from };
+            try { Answer(c, s, call); }
+            finally { if (call.Upload != null) { try { File.Delete(call.Upload); } catch (IOException) { } Interlocked.Exchange(ref uploading, 0); } }
+        }
+
+        void Answer(TcpClient c, NetworkStream s, WebCall call)
+        {
             WebReply r;
-            try { call = Read(s, from); if (call == null) return; r = handle(call); }
+            try { if (!Read(s, call)) return; r = handle(call); }
             catch (WebError e) { r = WebReply.Error(e.Status, e.Message); }
             catch (UserError e) { r = WebReply.Error(400, e.Message); }
             catch (IOException) { return; }
@@ -152,7 +163,7 @@ namespace SevenDaysManager
             try { var b = new byte[1024]; for (int i = 0; i < 64 && s.Read(b, 0, b.Length) > 0; i++) { } } catch (IOException) { }
         }
 
-        static WebCall Read(NetworkStream s, IPAddress from)
+        bool Read(NetworkStream s, WebCall c)
         {
             DateTime end = DateTime.UtcNow.AddSeconds(20);
             var buf = new byte[MaxHead];
@@ -160,9 +171,9 @@ namespace SevenDaysManager
             while (head < 0)
             {
                 if (got == buf.Length) throw new WebError(431, "That request is too long.");
-                if (DateTime.UtcNow > end) return null;
+                if (DateTime.UtcNow > end) return false;
                 int n = s.Read(buf, got, buf.Length - got);
-                if (n == 0) return null;
+                if (n == 0) return false;
                 for (int i = Math.Max(3, got); i < got + n; i++)
                     if (buf[i] == 10 && buf[i - 1] == 13 && buf[i - 2] == 10 && buf[i - 3] == 13) { head = i + 1; break; }
                 got += n;
@@ -170,7 +181,7 @@ namespace SevenDaysManager
             string[] lines = Encoding.ASCII.GetString(buf, 0, head).Split(new[] { "\r\n" }, StringSplitOptions.None);
             string[] first = lines[0].Split(' ');
             if (first.Length != 3 || !first[2].StartsWith("HTTP/1.") || !first[1].StartsWith("/")) throw new WebError(400, "That request could not be read.");
-            var c = new WebCall { Method = first[0], From = from };
+            c.Method = first[0];
             int q = first[1].IndexOf('?');
             c.Path = q < 0 ? first[1] : first[1].Substring(0, q);
             if (q >= 0)
@@ -182,19 +193,46 @@ namespace SevenDaysManager
             foreach (string l in lines.Skip(1)) { int i = l.IndexOf(':'); if (i > 0) c.Headers[l.Substring(0, i).Trim()] = l.Substring(i + 1).Trim(); }
             if (c.Method != "GET" && c.Method != "POST") throw new WebError(405, "That is not something this page can do.");
             if (c.Header("Transfer-Encoding") != "") throw new WebError(411, "That request could not be read.");
-            int length = 0;
-            if (c.Header("Content-Length") != "" && (!int.TryParse(c.Header("Content-Length"), NumberStyles.None, CultureInfo.InvariantCulture, out length) || length > MaxBody)) throw new WebError(413, "That request is too big.");
+            long size = 0, limit = UploadLimit == null ? 0 : UploadLimit(c);
+            if (c.Header("Content-Length") != "" && (!long.TryParse(c.Header("Content-Length"), NumberStyles.None, CultureInfo.InvariantCulture, out size) || size > (limit > 0 ? limit : MaxBody))) throw new WebError(413, limit > 0 ? "That file is too big." : "That request is too big.");
+            if (limit > 0) return Store(s, c, buf, head, got - head, size);
+            int length = (int)size;
             c.Body = new byte[length];
             int have = Math.Min(length, got - head);
             Buffer.BlockCopy(buf, head, c.Body, 0, have);
             while (have < length)
             {
-                if (DateTime.UtcNow > end) return null;
+                if (DateTime.UtcNow > end) return false;
                 int n = s.Read(c.Body, have, length - have);
-                if (n == 0) return null;
+                if (n == 0) return false;
                 have += n;
             }
-            return c;
+            return true;
+        }
+
+        // Writes a large body to a temporary file, one at a time.
+        bool Store(NetworkStream s, WebCall c, byte[] buf, int at, int have, long size)
+        {
+            if (size == 0) throw new WebError(400, "That file is empty.");
+            if (Interlocked.CompareExchange(ref uploading, 1, 0) != 0) throw new WebError(503, "Someone else is uploading a file. Try again when that is done.");
+            c.Upload = Path.Combine(Path.GetTempPath(), "7dtd-upload-" + Guid.NewGuid().ToString("N") + ".tmp");
+            if (new DriveInfo(Path.GetPathRoot(c.Upload)).AvailableFreeSpace < size + 1073741824L) throw new WebError(400, "There is not enough free disk space on the server PC.");
+            DateTime end = DateTime.UtcNow.AddHours(2);
+            using (var f = new FileStream(c.Upload, FileMode.CreateNew, FileAccess.Write, FileShare.None))
+            {
+                long done = Math.Min(have, size);
+                f.Write(buf, at, (int)done);
+                var b = new byte[65536];
+                while (done < size)
+                {
+                    if (DateTime.UtcNow > end) return false;
+                    int n = s.Read(b, 0, (int)Math.Min(b.Length, size - done));
+                    if (n == 0) return false;
+                    f.Write(b, 0, n);
+                    done += n;
+                }
+            }
+            return true;
         }
 
         static readonly Dictionary<int, string> Names = new Dictionary<int, string> { { 200, "OK" }, { 302, "Found" }, { 400, "Bad Request" }, { 401, "Unauthorized" }, { 403, "Forbidden" }, { 404, "Not Found" },

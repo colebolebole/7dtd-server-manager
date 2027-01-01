@@ -50,7 +50,7 @@ The first account is an Admin. Admins can add more people on the **Users** page:
 |---|---|
 | Moderator | See the status and players, kick and ban, send messages, save the world, edit the map |
 | Manager | Also start and stop the server, and use the console, in-game admins, settings, mods and backups |
-| Admin | Also add, change and remove users |
+| Admin | Also install mods, and add, change and remove users |
 
 If nobody can sign in any more, **Remove all accounts** on the Web tab starts over with a new setup code.
 
@@ -58,7 +58,9 @@ If nobody can sign in any more, **Remove all accounts** on the Web tab starts ov
 
 The connection is not encrypted, so signing in only works from your own network or a VPN such as Tailscale. If you forward the port on your router, people outside get only the map, and only when it is open to everyone.
 
-Creating and switching worlds, installing mods, restoring backups, the Epic switch and automation are only in the app itself. The panel runs while the app is open on the server PC.
+Only Admins can install mods from the web, because mods run code on the server PC. The server has to be stopped, and a zip can be up to 4 GB.
+
+Creating and switching worlds, restoring backups, the Epic switch and automation are only in the app itself. The panel runs while the app is open on the server PC.
 
 ## Worlds
 

@@ -44,7 +44,7 @@ namespace SevenDaysManager
         {
             accountsFile = System.IO.Path.Combine(dataDir, "web-users.xml");
             accounts = new WebAccounts(accountsFile);
-            web = new WebServer(Serve);
+            web = new WebServer(Serve) { UploadLimit = UploadLimit };
             webMapAccess = settings.Get("webMap", "users"); webPeople = settings.GetBool("webPeople");
             El<CheckBox>("WebOn").IsChecked = settings.GetBool("webOn");
             El<TextBox>("WebPort").Text = settings.GetInt("webPort", WebPortDefault).ToString();
@@ -161,6 +161,25 @@ namespace SevenDaysManager
             if (u.Role < least) throw new WebError(403, "Your account is not allowed to do that.");
         }
 
+        // Only an Admin may send a mod, because mods run code on this PC. Checked before the file is accepted.
+        long UploadLimit(WebCall c)
+        {
+            if (c.Method != "POST" || c.Path != "/api/mods/install") return 0;
+            if (!WebServer.IsLocal(c.From) || c.Header("X-Panel") != "1") throw new WebError(403, "That request did not come from the panel.");
+            Need(accounts.Who(c.Cookie(CookieName)), Role.Admin);
+            server.RequireStopped("install mods");
+            OnUi(() => NotBusy());
+            return 4L * 1024 * 1024 * 1024;
+        }
+        void InstallMod(WebUser user, WebCall c)
+        {
+            string name = Regex.Replace(Regex.Replace(c.Arg("name"), "\\.zip$", "", RegexOptions.IgnoreCase), "[^\\w .()+-]", "_").Trim(' ', '.');
+            if (name == "" || name.Length > 80) name = "New mod";
+            List<string> made = null;
+            OnUiWait(() => Busy("Installing mod", async () => { made = await Task.Run(() => server.InstallMod(c.Upload, name)); LoadMods(); }));
+            WebNote(user.Name, "installed " + string.Join(", ", made));
+        }
+
         WebReply Serve(WebCall c)
         {
             bool near = WebServer.IsLocal(c.From), mapOpen = webMapAccess == "everyone" || near && webMapAccess == "network";
@@ -208,6 +227,7 @@ namespace SevenDaysManager
                 case "POST /api/config": Need(user, Role.Manager); ChangeConfig(user, c); return WebReply.Json(new { ok = true });
                 case "/api/mods": Need(user, Role.Manager);
                     return WebReply.Json(server.Mods().Select(m => new { folder = m.Folder, on = m.Enabled, title = m.Title, version = m.Version ?? "", author = m.Author ?? "", description = m.Description ?? "" }));
+                case "POST /api/mods/install": Need(user, Role.Admin); InstallMod(user, c); return WebReply.Json(new { ok = true });
                 case "/api/backups": Need(user, Role.Manager);
                     return WebReply.Json(Backups.List(OnUi(() => BackupRoot)).Select(b => new { name = b.Name, kind = b.Kind, size = b.Size, when = b.When.ToString("yyyy-MM-dd HH:mm") }));
                 case "/api/users": Need(user, Role.Admin);

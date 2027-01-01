@@ -117,7 +117,7 @@ function table(heads, empty) {
   };
   return t;
 }
-const buttons = (...b) => el('div', { className: 'row' }, b);
+const buttons = (...b) => el('div', { className: 'row' }, b.flat());
 const button = (text, onclick, disabled) => el('button', { onclick, disabled: !!disabled }, text);
 
 // ---------------------------------------------------------------- pages
@@ -219,17 +219,47 @@ async function settingsPage(main) {
 }
 const order = g => ['Server', 'World', 'Players and land claims', 'Zombies, animals and performance'].indexOf(g) + 1 || 9;
 
+// Sends a file, saying how far along it is.
+function upload(path, file, progress) {
+  return new Promise((done, fail) => {
+    const x = new XMLHttpRequest();
+    x.open('POST', path); x.setRequestHeader('X-Panel', '1'); x.responseType = 'json';
+    x.upload.onprogress = e => progress(e.loaded / e.total);
+    x.onload = () => x.status === 200 ? done() : fail(new Error(x.response && x.response.error || 'That did not work.'));
+    x.onerror = () => fail(new Error('The upload was cut off. Check that the server is stopped and you are still signed in, then try again.'));
+    x.send(file);
+  });
+}
+let sending = '';   // progress of a mod upload; it goes on if you open another page
+addEventListener('beforeunload', e => { if (sending) e.preventDefault(); });
+
 async function modsPage(main) {
   const list = table(['State', 'Mod', 'Version', 'Author', 'Description', ''], 'There are no mods.');
   let mods = [];
   const fill = async () => { mods = await api('/api/mods'); draw(); };
+  const file = el('input', { type: 'file', accept: '.zip', hidden: true, ariaLabel: 'Mod zip file' }), progress = el('p', { className: 'muted', role: 'status' });
+  const install = el('button', { className: 'primary', onclick: () => file.click() }, 'Install from zip');
+  file.onchange = async () => {
+    const f = file.files[0];
+    file.value = '';
+    if (!f || !await ask('Install ' + f.name + '?', 'Mods run code on the server PC, so only install ones you trust.', [], 'Install')) return;
+    sending = 'Uploading'; draw();
+    try {
+      await upload('/api/mods/install?name=' + encodeURIComponent(f.name), f, p => { sending = p < 1 ? 'Uploading ' + f.name + ', ' + Math.floor(p * 100) + '%' : 'Installing ' + f.name; if (parts.update) parts.update(); });
+      say('Installed ' + f.name);
+    } catch (e) { say(e.message, true); }
+    sending = '';
+    if (page === 'Mods') open('Mods');
+  };
   const draw = () => {
-    const off = state && (state.running || state.busy);
+    const off = !!(state && (state.running || state.busy) || sending);
+    install.disabled = off; progress.textContent = sending;
     list.fill(mods, m => [m.on ? 'On' : 'Off', m.title, m.version, m.author, m.description, buttons(
       button(m.on ? 'Turn off' : 'Turn on', () => confirmAct((m.on ? 'Turn off ' : 'Turn on ') + m.title + '?', m.on && m.folder === '0_TFP_Harmony' ? 'Many other mods need Harmony.' : '', m.on ? 'Turn off' : 'Turn on', { action: m.on ? 'modOff' : 'modOn', folder: m.folder, on: m.on }, 'Done').then(fill), off),
       button('Delete', () => confirmAct('Delete ' + m.title + '?', 'It moves to the Recycle Bin on the server PC.' + (/^(0_)?TFP_/.test(m.folder) ? ' This one comes with the game, and other mods may need it. Updating with Steam brings it back.' : ''), 'Delete', { action: 'modDelete', folder: m.folder, on: m.on }, 'Deleted').then(fill), off))], off);
   };
-  main.append(el('p', { className: 'muted' }, 'Stop the server to change mods. New mods can only be installed in the app on the server PC.'), list);
+  main.append(el('p', { className: 'muted' }, 'Stop the server to change mods. Turning a mod off moves it to the Mods_Disabled folder, and deleting one moves it to the Recycle Bin on the server PC.' + (me.role < 3 ? ' Only an Admin can install mods.' : '')), list,
+    buttons(me.role >= 3 ? [install, file] : [], button('Refresh', () => open('Mods'))), progress);
   parts.update = draw;
   await fill();
 }
@@ -254,7 +284,7 @@ async function usersPage(main) {
     el('h2', {}, 'What each role can do'), el('dl', { className: 'facts' },
       el('dt', {}, 'Moderator'), el('dd', {}, 'See the status and players, kick and ban, send messages, save the world, and edit the map.'),
       el('dt', {}, 'Manager'), el('dd', {}, 'Everything a Moderator can, plus start and stop the server, the console, in-game admins, settings, mods and backups.'),
-      el('dt', {}, 'Admin'), el('dd', {}, 'Everything, including adding and removing users.')));
+      el('dt', {}, 'Admin'), el('dd', {}, 'Everything, including installing mods and adding and removing users.')));
   await fill();
 }
 

@@ -690,18 +690,22 @@ namespace SevenDaysManager
         }
 
         // Installs every mod in the zip (each folder holding a ModInfo.xml). Never overwrites.
-        public List<string> InstallMod(string zip)
+        public List<string> InstallMod(string zip) { return InstallMod(zip, System.IO.Path.GetFileNameWithoutExtension(zip)); }
+
+        // 'name' is for a mod that is not in a folder of its own inside the zip.
+        public List<string> InstallMod(string zip, string name)
         {
             RequireStopped("install mods");
             string tmp = System.IO.Path.Combine(Dir, "mod-install-" + Guid.NewGuid().ToString("N"));
             try
             {
-                Zips.Extract(zip, tmp, "");
+                try { Zips.Extract(zip, tmp, ""); }
+                catch (InvalidDataException) { throw new UserError("That file is not a zip, or it is damaged."); }
                 var roots = Directory.GetFiles(tmp, "ModInfo.xml", SearchOption.AllDirectories)
                     .Select(f => System.IO.Path.GetDirectoryName(f)).ToList();
                 roots = roots.Where(d => !roots.Any(o => o != d && d.StartsWith(o + "\\", StringComparison.OrdinalIgnoreCase))).ToList();
                 if (roots.Count == 0) throw new UserError("That zip has no ModInfo.xml, so it is not a 7 Days to Die mod.");
-                var names = roots.Select(d => d == tmp ? System.IO.Path.GetFileNameWithoutExtension(zip) : System.IO.Path.GetFileName(d)).ToList();
+                var names = roots.Select(d => d == tmp ? name : System.IO.Path.GetFileName(d)).ToList();
                 foreach (string n in names)
                     if (names.Count(x => x.Equals(n, StringComparison.OrdinalIgnoreCase)) > 1
                         || Directory.Exists(System.IO.Path.Combine(ModsDir, n)) || Directory.Exists(System.IO.Path.Combine(ModsOffDir, n)))

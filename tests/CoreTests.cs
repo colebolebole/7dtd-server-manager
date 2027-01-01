@@ -61,6 +61,8 @@ static class CoreTests
         Zip(flat, "ModInfo.xml", "Config/x.xml");
         Check("mods: installs a pack", string.Join(",", s.InstallMod(zip).OrderBy(x => x)) == "ModA,ModB" && File.Exists(Path.Combine(s.ModsDir, "ModA", "Config", "x.xml")));
         Check("mods: installs a zip without a folder", s.InstallMod(flat).Single() == "FlatMod" && File.Exists(Path.Combine(s.ModsDir, "FlatMod", "ModInfo.xml")));
+        File.WriteAllText(Path.Combine(work, "text.zip"), "not a zip");
+        Check("mods: refuses a file that is not a zip", Throws(() => s.InstallMod(Path.Combine(work, "text.zip"))));
         Check("mods: will not overwrite", Throws(() => s.InstallMod(zip)));
         Check("mods: refuses unsafe zip", Throws(() => s.InstallMod(evil)) && !File.Exists(Path.Combine(Path.GetDirectoryName(s.Dir), "escaped.txt")) && !File.Exists(Path.Combine(s.Dir, "escaped.txt")));
         s.SetModEnabled(s.Mods().First(m => m.Folder == "ModB"), false);

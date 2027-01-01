@@ -29,6 +29,8 @@ static class WebTests
         }
     }
 
+    static bool Gone(string f) { for (int i = 0; i < 20 && File.Exists(f); i++) Thread.Sleep(100); return !File.Exists(f); }
+
     static void Accounts(string work)
     {
         string f = Path.Combine(work, "web-users.xml");
@@ -87,6 +89,20 @@ static class WebTests
             Check("server: nonsense refused", Raw(p, "hello\r\n\r\n").StartsWith("HTTP/1.1 400") && Raw(p, "DELETE / HTTP/1.1\r\n\r\n").StartsWith("HTTP/1.1 405"));
             Check("server: an error does not stop it", Raw(p, "GET /boom HTTP/1.1\r\n\r\n").StartsWith("HTTP/1.1 500") && Raw(p, "GET / HTTP/1.1\r\n\r\n").StartsWith("HTTP/1.1 200"));
             Check("server: compresses", Raw(p, "GET /big HTTP/1.1\r\nAccept-Encoding: gzip\r\n\r\n").Length < 5000);
+            string stored = null, kept = null;
+            using (var up = new WebServer(c => { stored = c.Upload; kept = c.Upload == null ? null : File.ReadAllText(c.Upload); return WebReply.Json(new { }); }))
+            {
+                up.UploadLimit = c => { if (c.Path == "/no") throw new WebError(403, "no"); return c.Path == "/up" ? 1000000 : 0; };
+                up.Start(0);
+                string big = new string('z', 600000);
+                Check("upload: stored whole, then removed", Raw(up.Port, "POST /up HTTP/1.1\r\nContent-Length: 600000\r\n\r\n" + big).StartsWith("HTTP/1.1 200") && kept == big && Gone(stored));
+                Check("upload: too big, empty or not allowed is refused", Raw(up.Port, "POST /up HTTP/1.1\r\nContent-Length: 1000001\r\n\r\n").StartsWith("HTTP/1.1 413") && Raw(up.Port, "POST /up HTTP/1.1\r\n\r\n").StartsWith("HTTP/1.1 400") && Raw(up.Port, "POST /no HTTP/1.1\r\nContent-Length: 5\r\n\r\n").StartsWith("HTTP/1.1 403"));
+                stored = null;
+                using (var c = new TcpClient("127.0.0.1", up.Port)) { byte[] b = Encoding.ASCII.GetBytes("POST /up HTTP/1.1\r\nContent-Length: 5000\r\n\r\nabc"); c.GetStream().Write(b, 0, b.Length); Thread.Sleep(300); Check("upload: one at a time", Raw(up.Port, "POST /up HTTP/1.1\r\nContent-Length: 3\r\n\r\nabc").StartsWith("HTTP/1.1 503")); }
+                Thread.Sleep(500);
+                Check("upload: a cut-off one is dropped and the next works", stored == null && Directory.GetFiles(Path.GetTempPath(), "7dtd-upload-*").Length == 0 && Raw(up.Port, "POST /up HTTP/1.1\r\nContent-Length: 3\r\n\r\nabc").StartsWith("HTTP/1.1 200") && kept == "abc");
+                Check("upload: other pages keep the small limit", Raw(up.Port, "POST /x HTTP/1.1\r\nContent-Length: 600000\r\n\r\n").StartsWith("HTTP/1.1 413"));
+            }
             var idle = Enumerable.Range(0, 40).Select(i => new TcpClient("127.0.0.1", p)).ToList();
             Thread.Sleep(300);
             foreach (TcpClient c in idle) c.Close();
