@@ -67,10 +67,32 @@ namespace SevenDaysManager
                 El<TextBlock>("WebStatus").Text = "Open the app on the server PC to run the web panel.";
                 return;
             }
-            if (settings.GetBool("webOn"))
-                try { web.Start(settings.GetInt("webPort", WebPortDefault)); } catch (UserError e) { webProblem = e.Message; Note("Web panel is off: " + e.Message); }
+            TryWeb();
             ShowWeb();
         }
+
+        // Turns the panel on if it should be, and keeps trying while something else has the port.
+        void TryWeb()
+        {
+            if (server.Remote || web.On || !settings.GetBool("webOn") || DateTime.Now < nextWebTry) return;
+            nextWebTry = DateTime.Now.AddSeconds(5);
+            int port = settings.GetInt("webPort", WebPortDefault);
+            try
+            {
+                web.Start(port);
+                if (webProblem != null) Note("Web panel is on, port " + port);
+                webProblem = null;
+            }
+            catch (UserError)
+            {
+                string was = webProblem;
+                using (Process p = server.FindProcess())
+                    webProblem = "Port " + port + " is in use. " + (p != null ? "If an older version of this app started the game server, the game server is holding it: restart the game server once." : "Close the program using it, or pick another port.") + " The panel turns on by itself when the port is free.";
+                if (was == null) Note("Web panel is off: port " + port + " is in use");
+            }
+            ShowWeb();
+        }
+        DateTime nextWebTry;
         static readonly string[] MapAccess = { "users", "network", "everyone" };
         string webProblem, webShown;
 

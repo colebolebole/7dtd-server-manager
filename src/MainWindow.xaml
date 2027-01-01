@@ -388,7 +388,7 @@
           </StackPanel>
           <CheckBox x:Name="WebPeople" Content="Show visitors where players, claims and vehicles are" Margin="0,0,0,14"/>
           <StackPanel Orientation="Horizontal"><Button x:Name="SaveWebBtn" Content="Save" Style="{StaticResource Primary}"/><Button x:Name="OpenWebBtn" Content="Open the panel"/><Button x:Name="FirewallBtn" Content="Allow through Windows Firewall"/></StackPanel>
-          <StackPanel Orientation="Horizontal" Margin="0,14,0,0"><TextBlock Text="Web panel: "/><TextBlock x:Name="WebStatus" FontWeight="SemiBold"/></StackPanel>
+          <DockPanel Margin="0,14,0,0"><TextBlock Text="Web panel: "/><TextBlock x:Name="WebStatus" FontWeight="SemiBold" TextWrapping="Wrap"/></DockPanel>
           <Border x:Name="WebSetup" Background="#FBF0D3" BorderBrush="#E3CC8B" BorderThickness="1" CornerRadius="4" Padding="16,12" Margin="0,14,0,0" Visibility="Collapsed">
             <StackPanel>
               <TextBlock TextWrapping="Wrap" Text="Make the first account: choose Open the panel, or open one of the addresses below on another device and enter this setup code."/>

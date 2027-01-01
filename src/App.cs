@@ -19,7 +19,7 @@ using System.Windows.Shapes;
 using System.Windows.Threading;
 
 [assembly: AssemblyTitle("7 Days to Die Server Manager")]
-[assembly: AssemblyVersion("0.4.1.0")]
+[assembly: AssemblyVersion("0.4.2.0")]
 
 namespace SevenDaysManager
 {
@@ -269,6 +269,7 @@ namespace SevenDaysManager
                 HandleExit();
                 wasRunning = running;
                 Show();
+                TryWeb();
                 await RunAutomation();
             }
             catch (Exception e) { El<TextBlock>("SubText").Text = e.Message; }

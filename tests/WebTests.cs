@@ -109,7 +109,15 @@ static class WebTests
             Thread.Sleep(500);
             Check("server: recovers from many idle connections", Raw(p, "GET / HTTP/1.1\r\n\r\n").StartsWith("HTTP/1.1 200"));
             using (var second = new WebServer(c => null)) Check("server: port in use is reported", Error(() => second.Start(p)) != null && !second.On);
-            w.Stop();
+            var si = new System.Diagnostics.ProcessStartInfo("ping.exe", "-n 30 127.0.0.1") { UseShellExecute = false, RedirectStandardOutput = true };
+            using (var visitor = new TcpClient("127.0.0.1", p))
+            using (System.Diagnostics.Process child = System.Diagnostics.Process.Start(si))
+            {
+                w.Stop();
+                string held = Error(() => { using (var again = new WebServer(c => null)) again.Start(p); });
+                Check("server: programs it started do not keep the port", held == null && !child.HasExited);
+                child.Kill();
+            }
             bool refused = false;
             try { new TcpClient("127.0.0.1", p).Close(); } catch (SocketException) { refused = true; }
             Check("server: stops", refused && !w.On);

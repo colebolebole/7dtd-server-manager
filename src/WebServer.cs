@@ -96,11 +96,17 @@ namespace SevenDaysManager
 
         public WebServer(Func<WebCall, WebReply> handle) { this.handle = handle; }
 
+        // Programs started by this app, such as the game server, would otherwise get a copy of every open socket and
+        // keep the port in use after the app has closed.
+        [System.Runtime.InteropServices.DllImport("kernel32.dll", SetLastError = true)] static extern bool SetHandleInformation(IntPtr h, int mask, int flags);
+        static void KeepToThisApp(Socket s) { SetHandleInformation(s.Handle, 1, 0); }
+
         public void Start(int port)
         {
             Stop();
             var l = new TcpListener(IPAddress.Any, port);
             l.Server.ExclusiveAddressUse = true;
+            KeepToThisApp(l.Server);
             try { l.Start(); }
             catch (SocketException) { throw new UserError("Port " + port + " is already in use on this PC. Pick another one."); }
             listener = l; Port = ((IPEndPoint)l.LocalEndpoint).Port;
@@ -114,7 +120,7 @@ namespace SevenDaysManager
             while (listener == l)
             {
                 TcpClient c;
-                try { c = l.AcceptTcpClient(); }
+                try { c = l.AcceptTcpClient(); KeepToThisApp(c.Client); }
                 catch (SocketException) { if (listener != l) return; Thread.Sleep(50); continue; }
                 catch (ObjectDisposedException) { return; }
                 catch (InvalidOperationException) { return; }
