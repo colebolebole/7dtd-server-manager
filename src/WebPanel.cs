@@ -105,11 +105,13 @@ namespace SevenDaysManager
             bool people = El<CheckBox>("WebPeople").IsChecked == true;
             if (access == "everyone" && webMapAccess != "everyone" && !Ask("Let anyone who can reach this port see the map without signing in?"
                 + (people ? " They will also see where players are and where they live." : "") + "\n\nPeople outside your network still need the port forwarded on your router. They can only see the map: signing in from outside is refused.")) return;
-            if (!on) web.Stop();
-            else if (!web.On || web.Port != port) web.Start(port);
+            if (!on || web.Port != port) web.Stop();
             webProblem = null; webMapAccess = access; webPeople = people;
             settings.Set("webOn", on ? "true" : "false"); settings.Set("webPort", port.ToString()); settings.Set("webMap", access); settings.Set("webPeople", people ? "true" : "false");
-            Note(on ? "Web panel is on, port " + port : "Web panel is off");
+            // Saved first, so a busy port only delays the panel. The status line says what is in the way.
+            nextWebTry = DateTime.MinValue;
+            TryWeb();
+            if (webProblem == null) Note(on ? "Web panel is on, port " + port : "Web panel is off");
             ShowWeb();
         }
 

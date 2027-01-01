@@ -22,8 +22,15 @@ try {
     $box.GetCurrentPattern([Windows.Automation.ExpandCollapsePattern]::Pattern).Expand(); Start-Sleep -Milliseconds 300
     (Get-ByName $box 'Anyone on this network').GetCurrentPattern([Windows.Automation.SelectionItemPattern]::Pattern).Select()
     $box.GetCurrentPattern([Windows.Automation.ExpandCollapsePattern]::Pattern).Collapse()
-    Invoke-Element (Get-ById 'SaveWebBtn')
-    Test-That 'web panel turns on' (Wait-For { (Get-ById 'WebStatus').Current.Name -eq 'On' })
+    $other = New-Object Net.Sockets.TcpListener ([Net.IPAddress]::Any), 18091
+    $other.Start()
+    try {
+        Invoke-Element (Get-ById 'SaveWebBtn')
+        Test-That 'says the port is in use' (Wait-For { (Get-ById 'WebStatus').Current.Name -match '^Off\. Port 18091 is in use\.' })
+        Test-That 'remembers the choice anyway' ((Get-Content "$data\settings.txt") -contains 'webOn=true')
+    }
+    finally { $other.Stop() }
+    Test-That 'web panel turns on when the port is free' (Wait-For { (Get-ById 'WebStatus').Current.Name -eq 'On' })
 
     $url = 'http://localhost:18091'
     $session = New-Object Microsoft.PowerShell.Commands.WebRequestSession
